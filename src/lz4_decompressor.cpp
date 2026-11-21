@@ -8,26 +8,28 @@
 namespace tc
 {
     lz4_decompressor::lz4_decompressor() : decompressor(),
-    window_pos(0),
-    rp(0),
-    state(state::READ_TOKEN),
-    lit_len(0),
-    match_len(0),
-    off(0),
-    lit_rem(0),
-    match_off(0) {
+        window_pos(0),
+        rp(0),
+        state(state::READ_TOKEN),
+        lit_len(0),
+        match_len(0),
+        off(0),
+        lit_rem(0),
+        match_off(0)
+    {
 
     }
 
     lz4_decompressor::lz4_decompressor(lz4_decompressor&& other) : decompressor(std::move(other)),
-    window_pos(0),
-    rp(0),
-    state(state::READ_TOKEN),
-    lit_len(0),
-    match_len(0),
-    off(0),
-    lit_rem(0),
-    match_off(0) {
+        window_pos(0),
+        rp(0),
+        state(state::READ_TOKEN),
+        lit_len(0),
+        match_len(0),
+        off(0),
+        lit_rem(0),
+        match_off(0)
+    {
         std::swap(window_pos, other.window_pos);
         std::swap(rp, other.rp);
         std::swap(state, other.state);

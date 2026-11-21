@@ -438,23 +438,32 @@ public:
     
     /**
      * Moves data from the 'list' object to this array_list.
-     * There is a strong exceptions guarantee when moving.
-     * If an exception occurs while moving, both objects remain unchanged.
+     * Provides the strong exceptions guarantee for the current object:
+     * if an exception occurs, this object remains unchanged.
      * 
      * The allocator of the current object does not change when moved.
      * 
-     * If the current object's allocator and 'a' are the same, 
-     * memory is transferred to the current object without copying.
+     * If the current object's allocator and 'list' are the same, 
+     * memory is transferred to the current object without moving elements.
      * 
-     * If the allocators do not match, a copy is performed.
+     * If the allocators do not match, a new buffer is allocated with the
+     * current object's allocator and the elements are move-constructed
+     * from 'list'. Elements are not copied.
+     * 
+     * If allocation fails, 'list' remains unchanged.
+     * If an element's move constructor throws, 'list' may be left in a
+     * valid but unspecified state, since some of its elements may already
+     * have been moved from.
+     * 
+     * Self-move-assignment does nothing.
      * 
      * After moving, 'list' remains in a valid but unspecified state.
      * 
      * @throws out_of_memory_error
-     *      If there is not enough memory.
+     *      If there is not enough memory for the new buffer.
      * 
      * @throws 
-     *      Any exception thrown by the element's copy constructor.
+     *      Any exception thrown by the element's move constructor.
      * 
      * @example
      *      tc::array_list<int> ints = {0, 1, 2, 3, 4};
@@ -1051,9 +1060,12 @@ public:
     array_list<E>& array_list<E>::operator= (const array_list<E>& list) {
         if (&list != this)
         {
-            Evalue* data = allocate_and_copy_n<Evalue>(list.data(), list.size(), m_allocator);
+            Evalue* data
+                = allocate_and_copy_n<Evalue>(list.data(), list.size(), m_allocator);
             if (!data)
+            {
                 throw_except<out_of_memory_error>("Out of memory");
+            }
             
             assert(m_allocator != nullptr);
             deallocate_and_destroy_n(m_data, m_size, m_allocator);
@@ -1078,7 +1090,11 @@ public:
         }
         else
         {
-            *this = list;
+            tc::array_list<E> tmp(list.m_size, m_allocator);
+            for (std::size_t i = 0; i < list.m_size; ++i)
+                tmp.add(std::move(list.m_data[i]));
+
+            *this = std::move(tmp);
         }
         return *this;
     }
@@ -1087,7 +1103,7 @@ public:
     template<typename _E>
     bool array_list<E>::set(std::size_t idx, _E&& e) {
         JSTD_DEBUG_CODE(check_index(idx, m_size));
-        static_assert(!is_const<E>::value, "Cannot modified const type");
+        static_assert(!is_const<E>::value, "cannot modified const type");
         m_data[idx] = std::forward<_E>(e);
         return true;
     }

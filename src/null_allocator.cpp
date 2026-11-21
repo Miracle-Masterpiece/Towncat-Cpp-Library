@@ -4,12 +4,14 @@
 
 namespace tca
 {
-    null_allocator::null_allocator() : base_allocator() {
-
+    null_allocator::null_allocator() :
+        base_allocator()
+    {
     }
 
-    null_allocator::null_allocator(null_allocator&& alloc) : base_allocator(std::move(alloc)) {
-
+    null_allocator::null_allocator(null_allocator&& alloc) :
+        base_allocator(std::move(alloc))
+    {
     }
     
     null_allocator& null_allocator::operator= (null_allocator&& alloc) {

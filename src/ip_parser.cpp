@@ -11,12 +11,12 @@ namespace net
 namespace internal
 {
     ip_parser::ip_parser(const char* ip_string) : 
-    str(ip_string), 
-    cur(0),
-    off(0),
-    len(std::strlen(ip_string)),
-    end(false) {
-        
+        str(ip_string), 
+        cur(0),
+        off(0),
+        len(std::strlen(ip_string)),
+        end(false)
+    {
     }
 
     void ip_parser::next_char() {

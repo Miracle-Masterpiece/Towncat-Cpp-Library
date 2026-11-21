@@ -7,21 +7,21 @@
 namespace tc {
 
     image::image(tca::allocator* alloc) :
-    m_allocator(alloc),
-    m_pixels(nullptr),
-    m_width(0),
-    m_height(0),
-    m_channels(0) {
-
+        m_allocator(alloc),
+        m_pixels(nullptr),
+        m_width(0),
+        m_height(0),
+        m_channels(0)
+    {
     }
     
     image::image(unsigned char* data, tca::allocator* allocator, int w, int h, int channels) :
-    m_allocator(allocator),
-    m_pixels(data), 
-    m_width(w), 
-    m_height(h),
-    m_channels(channels) {
-
+        m_allocator(allocator),
+        m_pixels(data), 
+        m_width(w), 
+        m_height(h),
+        m_channels(channels)
+    {
     }
 
     image::image(int width, int height, int channels, tca::allocator* allocator) : image(allocator) {
@@ -84,11 +84,12 @@ namespace tc {
     }
 
     image::image(image&& img) : 
-    m_allocator(img.m_allocator), 
-    m_pixels(img.m_pixels), 
-    m_width(img.m_width), 
-    m_height(img.m_height), 
-    m_channels(img.m_channels) {
+        m_allocator(img.m_allocator), 
+        m_pixels(img.m_pixels), 
+        m_width(img.m_width), 
+        m_height(img.m_height), 
+        m_channels(img.m_channels)
+    {
         img.m_pixels    = nullptr;
         img.m_width     = 0;
         img.m_height    = 0;

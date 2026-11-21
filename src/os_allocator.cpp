@@ -27,12 +27,18 @@
 
 namespace tca {
 
-    os_allocator::os_allocator(int protect) : base_allocator(), protect(protect), lastError(NO_ERRORS) {
-
+    os_allocator::os_allocator(int protect) :
+        base_allocator(),
+        protect(protect),
+        lastError(NO_ERRORS)
+    {
     }
 
-    os_allocator::os_allocator(os_allocator&& alloc) : base_allocator(std::move(alloc)), protect(alloc.protect), lastError(alloc.lastError) {
-
+    os_allocator::os_allocator(os_allocator&& alloc) :
+        base_allocator(std::move(alloc)),
+        protect(alloc.protect),
+        lastError(alloc.lastError)
+    {
     }
     
     os_allocator& os_allocator::operator= (os_allocator&& alloc) {

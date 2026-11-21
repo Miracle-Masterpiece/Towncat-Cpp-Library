@@ -3,11 +3,14 @@
 
 namespace tc
 {
-    odstream::odstream() : m_out(nullptr) {
-
+    odstream::odstream() :
+        m_out(nullptr)
+    {
     }
 
-    odstream::odstream(ostream* out) : m_out(out) {
+    odstream::odstream(ostream* out) :
+        m_out(out)
+    {
         JSTD_DEBUG_CODE
         (
             if (!out)
@@ -15,7 +18,9 @@ namespace tc
         )
     }
 
-    odstream::odstream(odstream&& stream) : m_out(stream.m_out) {
+    odstream::odstream(odstream&& stream) :
+        m_out(stream.m_out)
+    {
         stream.m_out = nullptr;
     }
     

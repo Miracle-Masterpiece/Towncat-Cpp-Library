@@ -8,30 +8,31 @@ namespace tc {
     using namespace texturing;
 
     image_packer::image_packer() : 
-    m_allocator(nullptr), 
-    m_root(), 
-    m_images(),
-    m_width(0),
-    m_height(0) {
-
+        m_allocator(nullptr), 
+        m_root(), 
+        m_images(),
+        m_width(0),
+        m_height(0)
+    {
     }
 
     image_packer::image_packer(const image* img_array, std::size_t count_images, int w, int h, tca::allocator* allocator) :
-    m_allocator(allocator),
-    m_root(),
-    m_images(img_array),
-    m_cnt_imgs(count_images),
-    m_width(w),
-    m_height(h) {
-        
+        m_allocator(allocator),
+        m_root(),
+        m_images(img_array),
+        m_cnt_imgs(count_images),
+        m_width(w),
+        m_height(h)
+    {
     }
 
     image_packer::image_packer(image_packer&& packer) : 
-    m_allocator(packer.m_allocator),
-    m_root(std::move(packer.m_root)),
-    m_images(packer.m_images),
-    m_width(packer.m_width),
-    m_height(packer.m_height) {
+        m_allocator(packer.m_allocator),
+        m_root(std::move(packer.m_root)),
+        m_images(packer.m_images),
+        m_width(packer.m_width),
+        m_height(packer.m_height)
+    {
         packer.m_images         = nullptr;
         packer.m_cnt_imgs       = 0;
         packer.m_width          = 0;

@@ -47,10 +47,10 @@ namespace tc
     
     file& file::operator= (file&& f) {
         if (&f != this)
-	{
+        {
             std::memcpy(_path, f._path, sizeof(_path));
-	    f._path[0] = '\0';
-	}
+            f._path[0] = '\0';
+        }
         return *this;
     }
     

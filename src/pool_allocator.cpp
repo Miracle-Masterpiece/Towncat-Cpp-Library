@@ -10,21 +10,21 @@ namespace tca
     using pa = pool_allocator;
 
     pa:: pool_allocator() : allocator(),
-    pages(nullptr),
-    free_list(nullptr),
-    align(0),
-    bucket_size(0),
-    cnt_buckets_per_page(0) {
-
+        pages(nullptr),
+        free_list(nullptr),
+        align(0),
+        bucket_size(0),
+        cnt_buckets_per_page(0)
+    {
     }
 
     pa::pool_allocator(std::size_t bucket_size, std::size_t count_buckets, std::size_t align, allocator* alloc) :  allocator(alloc),
-    pages(nullptr),
-    free_list(nullptr),
-    align( tc::math::max(align, alignof(internal::bucket)) ),
-    bucket_size( align_up(bucket_size, this->align) ),
-    cnt_buckets_per_page(count_buckets) {
-
+        pages(nullptr),
+        free_list(nullptr),
+        align( tc::math::max(align, alignof(internal::bucket)) ),
+        bucket_size( align_up(bucket_size, this->align) ),
+        cnt_buckets_per_page(count_buckets)
+    {
     }
 
     pa:: pool_allocator(pool_allocator&& alloc) : allocator(std::move(alloc)) {

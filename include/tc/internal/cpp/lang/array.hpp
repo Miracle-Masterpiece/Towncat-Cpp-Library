@@ -35,12 +35,12 @@ namespace tc
  * 
  * @example
  *      // Create array of 10 integers
- *      array<int> arr(10);
+ *      array<int> arr = make_array<int>(10);
  *      arr[0] = 42;
  *      arr[5] = 100;
  * 
  *      // Create from initializer list
- *      array<int> arr2 = {1, 2, 3, 4, 5};
+ *      array<int> arr2 = make_array<int>({1, 2, 3, 4, 5});
  * 
  *      // Iterate
  *      for (int& i : arr) {
@@ -78,32 +78,31 @@ public:
      *      assert(arr.data() == nullptr);
      */
     array(tca::allocator* alloc = tca::get_default_allocator());
-    
+
     /**
-     * Constructs an array with specified size.
+     * Constructs an array of 'sz' elements using 'allocator'.
+     * Each element is constructed from the 'args' arguments.
+     * The 'allocator' is stored in the object and used for all
+     * allocations and deallocations.
      * 
-     * Allocates memory for sz elements and default-initializes them.
-     * 
-     * @param sz
-     *      Number of elements.
-     * 
-     * @param allocator
-     *      Allocator to use for memory management.
-     *      If not provided, uses the global default allocator.
+     * If an element's constructor throws, the already constructed
+     * elements are destroyed and the allocated memory is deallocated.
      * 
      * @throws out_of_memory_error
-     *      if memory allocation fails.
+     *      If there is insufficient memory for the elements.
      * 
-     * @throws 
-     *      Any exception thrown by T's default constructor.
-     * 
-     * @note
-     *      If sz == 0, no memory is allocated and data() returns nullptr.
+     * @throws
+     *      Any exception thrown by the element's constructor.
      * 
      * @example
-     *      array<std::string> arr(10);  // 10 default-constructed strings
+     *      tc::array<int> ints(5, alloc, 42);
+     *      
+     *      assert(ints.length == 5);
+     *      assert(ints[0] == 42);
+     *      assert(ints.get_allocator() == alloc);
      */
-    array(std::size_t sz, tca::allocator* allocator = tca::get_default_allocator());
+    template<typename... Args>
+    array(std::size_t sz, tca::allocator* allocator, const Args&... args);
     
     /**
      * Constructs an array from an initializer list.
@@ -214,22 +213,33 @@ public:
     array<T>& operator=(const array<T>& a);
     
     /**
-     * Moves data from object 'a' into this object.
-     * The move operation provides the strong exception guarantee.
-     * If an exception is thrown during the move, both objects remain unchanged.
+     * Moves data from the object 'a' into this object.
+     * Provides the strong exceptions guarantee for the current object:
+     * if an exception occurs, this object remains unchanged.
      * 
      * The allocator of the current object is not modified during the move.
      * 
      * If the allocator of the current object and that of 'a' are equal,
-     * the memory is transferred to the current object without copying.
+     * the memory is transferred to the current object without moving elements.
      * 
-     * If the allocators are not equal, a copy is performed instead.
+     * If the allocators do not match, a new buffer is allocated with the
+     * current object's allocator and the elements are move-constructed
+     * from 'a'. Elements are not copied.
+     * 
+     * If allocation fails, 'a' remains unchanged.
+     * If an element's move constructor throws, 'a' may be left in a
+     * valid but unspecified state, since some of its elements may already
+     * have been moved from.
+     * 
+     * Self-move-assignment does nothing.
+     * 
+     * After moving, 'a' remains in a valid but unspecified state.
      * 
      * @throws out_of_memory_error
-     *      If there is insufficient memory.
+     *      If there is insufficient memory for the new buffer.
      * 
      * @throws
-     *      Any exception thrown by the element's copy constructor.
+     *      Any exception thrown by the element's move constructor.
      * 
      * @example
      *      tc::array<int> ints = {0, 1, 2, 3, 4};
@@ -427,19 +437,27 @@ public:
 };
 
     template<typename T>
-    array<T>::array(tca::allocator* alloc) : _allocator(alloc), _data(nullptr), length(0) {}
-
-    template<typename T>
-    array<T>::array(std::size_t sz, tca::allocator* allocator) : array<T>(allocator) {
-        if (sz > 0)
-        {
-            _data  = allocate_and_initialize_n<Tvalue>(sz, allocator);
-            if (!_data)
-                throw_except<out_of_memory_error>("Out of memory");
-            length = sz;
-        }
+    array<T>::array(tca::allocator* alloc) :
+        _allocator(alloc),
+        _data(nullptr),
+        length(0)
+    {
     }
 
+    template<typename T>
+    template<typename... Args>
+    array<T>::array(std::size_t sz, tca::allocator* allocator, const Args&... args) :
+        _allocator(allocator),
+        _data(nullptr),
+        length(sz)
+    {
+        _data = allocate_and_initialize_n_varargs<Tvalue>(sz, allocator, args...);
+        if (!_data)
+        {
+            throw_except<out_of_memory_error>("out of memory");
+        }
+    }
+    
     template<typename T>
     array<T>::array(const std::initializer_list<T>& init_list, tca::allocator* allocator) : _allocator(allocator) {
         JSTD_DEBUG_CODE(check_non_null(allocator));
@@ -451,7 +469,7 @@ public:
         {
             data = allocate_and_copy_n<Tvalue>(init_list, _allocator);
             if (!data)
-                throw_except<out_of_memory_error>("Out of memory");
+                throw_except<out_of_memory_error>("out of memory");
         }
 
         _data       = data;
@@ -469,7 +487,7 @@ public:
         
             data = allocate_and_copy_n<Tvalue>(a.data(), a.length, _allocator); 
             if (!data)
-                throw_except<out_of_memory_error>("Out of memory");
+                throw_except<out_of_memory_error>("out of memory");
         }
         
         _data   = data;
@@ -493,7 +511,7 @@ public:
         {
             new_data = allocate_and_copy_n<Tvalue>(a.data(), new_len, _allocator);
             if (!new_data)
-                throw_except<out_of_memory_error>("Out of memory");
+                throw_except<out_of_memory_error>("out of memory");
         }
         
         deallocate_and_destroy_n(_data, length, _allocator);
@@ -515,7 +533,16 @@ public:
         }
         else
         {
-            *this = a;
+            std::size_t new_length = a.length;
+            Tvalue* new_data
+                = allocate_and_move_n(a.data(), new_length, get_allocator());
+            if (!new_data)
+            {
+                throw_except<out_of_memory_error>("out of memory");
+            }
+            deallocate_and_destroy_n(data(), length, get_allocator());
+            _data   = new_data;
+            length  = new_length;
         }
         return *this;
     }
@@ -592,6 +619,95 @@ public:
     template<typename T>
     T* array<T>::end() {
         return _data + length;
+    }
+
+    /**
+     * Creates an array of 'sz' elements using the default allocator.
+     * Each element is constructed from the 'args' arguments.
+     * 
+     * @throws out_of_memory_error
+     *      If there is insufficient memory for the elements.
+     * 
+     * @throws
+     *      Any exception thrown by the element's constructor.
+     * 
+     * @example
+     *      auto ints = tc::make_array<int>(5, 42);
+     *      
+     *      assert(ints.length == 5);
+     *      assert(ints[0] == 42);
+     */
+    template<typename T, typename... Args>
+    array<T> make_array(std::size_t sz, const Args&... args) {
+        return array<T>(sz, tca::get_default_allocator(), args...);
+    }
+    
+    /**
+     * Creates an array from the elements of 'list' using the default allocator.
+     * 
+     * @throws out_of_memory_error
+     *      If there is insufficient memory for the elements.
+     * 
+     * @throws
+     *      Any exception thrown by the element's copy constructor.
+     * 
+     * @example
+     *      auto ints = tc::make_array<int>({0, 1, 2, 3, 4});
+     *      
+     *      assert(ints.length == 5);
+     */
+    template<typename T>
+    array<T> make_array(std::initializer_list<T> list) {
+        return array<T>(list, tca::get_default_allocator());
+    }
+    
+    /**
+     * Creates an array of 'sz' elements using 'alloc'.
+     * Each element is constructed from the 'args' arguments.
+     * The 'alloc' is stored in the array and used for all
+     * allocations and deallocations.
+     * 
+     * @throws out_of_memory_error
+     *      If there is insufficient memory for the elements.
+     * 
+     * @throws
+     *      Any exception thrown by the element's constructor.
+     * 
+     * @example
+     *      tc::allocator* alloc = ...;
+     *      auto ints = tc::allocate_array<int>(alloc, 5, 42);
+     *      
+     *      assert(ints.length == 5);
+     *      assert(ints[0] == 42);
+     *      assert(ints.get_allocator() == alloc);
+     */
+    template<typename T, typename... Args>
+    array<T> allocate_array(tca::allocator* alloc, std::size_t sz, const Args&... args) {
+        return array<T>(sz, alloc, args...);
+    }
+    
+    /**
+     * Creates an array from the elements of 'list' using 'alloc'.
+     * The 'alloc' is stored in the array and used for all
+     * allocations and deallocations.
+     * 
+     * @throws out_of_memory_error
+     *      If there is insufficient memory for the elements.
+     * 
+     * @throws
+     *      Any exception thrown by the element's copy constructor.
+     * 
+     * @example
+     *      tc::allocator* alloc = ...;
+     *      std::initializer_list<int> list = {0, 1, 2, 3, 4};
+     *      auto ints = tc::allocate_array<int>(alloc, list);
+     *      
+     *      assert(ints.length == 5);
+     *      assert(ints.get_allocator() == alloc);
+     */
+    template<typename T>
+    array<T> allocate_array(tca::allocator* alloc, std::initializer_list<T> list) {
+        return array<T>(list, alloc);
     }
 }
 #endif//JSTDLIB_CPP_LANG_ARRAY_H_

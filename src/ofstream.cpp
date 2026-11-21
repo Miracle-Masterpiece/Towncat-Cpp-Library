@@ -9,20 +9,25 @@
 
 namespace tc {
 
-    ofstream::ofstream() : m_handle(nullptr) {
-
+    ofstream::ofstream() :
+        m_handle(nullptr)
+    {
     }
 
     
-    ofstream::ofstream(const string& path, bool append) : ofstream(path.c_str(), append) {
-    
+    ofstream::ofstream(const string& path, bool append) :
+        ofstream(path.c_str(), append)
+    {
     }
 
-    ofstream::ofstream(const char* path, bool append) : ofstream(file(path), append) {
-        
+    ofstream::ofstream(const char* path, bool append) :
+        ofstream(file(path), append)
+    {
     }
     
-    ofstream::ofstream(const file& f, bool append) : ofstream() {    
+    ofstream::ofstream(const file& f, bool append) :
+        ofstream()
+    {
         expected<FILE*, error_code> fhandle = filesystem::open(f.c_str(), append ? "ab" : "wb");
         if (!fhandle)
         {
@@ -31,7 +36,9 @@ namespace tc {
         m_handle = fhandle.value();
     }
 
-    ofstream::ofstream(ofstream&& stream) : m_handle(stream.m_handle) {
+    ofstream::ofstream(ofstream&& stream) :
+        m_handle(stream.m_handle)
+    {
         stream.m_handle = nullptr;
     }
     

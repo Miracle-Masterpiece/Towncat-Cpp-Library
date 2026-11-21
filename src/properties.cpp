@@ -4,9 +4,9 @@
 namespace tc {
 
     properties::properties(tca::allocator* allocator) : 
-    m_allocator(allocator), 
-    m_values(allocator) {
-
+        m_allocator(allocator), 
+        m_values(allocator)
+    {
     }
 
     bool properties::is_empty() const {

@@ -7,26 +7,27 @@ namespace tc
 {
     
     omstream::omstream(std::size_t init_buf_size, tca::allocator* allocator) : 
-    m_allocator(allocator),
-    m_buffer(nullptr),
-    m_capacity(init_buf_size),
-    m_offset(0) {
-
+        m_allocator(allocator),
+        m_buffer(nullptr),
+        m_capacity(init_buf_size),
+        m_offset(0)
+    {
     }
 
     omstream::omstream(char* buf, std::size_t capacity) :
-    m_allocator(nullptr),
-    m_buffer(buf),
-    m_capacity(capacity),
-    m_offset(0) {
-
+        m_allocator(nullptr),
+        m_buffer(buf),
+        m_capacity(capacity),
+        m_offset(0)
+    {
     }
 
     omstream::omstream(omstream&& stream) : 
-    m_allocator(stream.m_allocator), 
-    m_buffer(stream.m_buffer), 
-    m_capacity(stream.m_capacity), 
-    m_offset(stream.m_offset) {
+        m_allocator(stream.m_allocator), 
+        m_buffer(stream.m_buffer), 
+        m_capacity(stream.m_capacity), 
+        m_offset(stream.m_offset)
+    {
         stream.m_allocator   = nullptr;
         stream.m_buffer      = nullptr;
         stream.m_capacity    = 0;

@@ -4,8 +4,11 @@
 namespace tc
 {
 
-    c_str::c_str(const char* s) : m_cstr(s), m_length(npos()), m_hashode(0) {
-        
+    c_str::c_str(const char* s) :
+        m_cstr(s),
+        m_length(npos()),
+        m_hashode(0)
+    {
     }
 
     c_str::operator const char* () const {

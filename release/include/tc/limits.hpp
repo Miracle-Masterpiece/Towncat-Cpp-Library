@@ -1,0 +1,4 @@
+#ifndef A9A182C3_5509_4078_A267_271D65283AFE
+#define A9A182C3_5509_4078_A267_271D65283AFE
+#include <tc/internal/cpp/lang/utils/limits.hpp>
+#endif /* A9A182C3_5509_4078_A267_271D65283AFE */

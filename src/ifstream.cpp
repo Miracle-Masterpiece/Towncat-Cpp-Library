@@ -10,7 +10,10 @@
 namespace tc
 {
 
-    ifstream::ifstream() : istream(), m_handle(nullptr) {
+    ifstream::ifstream() :
+        istream(),
+        m_handle(nullptr)
+    {
 
     }
 

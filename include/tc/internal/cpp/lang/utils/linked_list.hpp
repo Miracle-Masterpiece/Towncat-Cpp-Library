@@ -516,26 +516,33 @@ public:
     linked_list<T>& operator=(const linked_list<T>& other);
     
     /**
-     * Moves content from 'list' to this linked_list
+     * Moves data from the 'list' object to this linked_list.
+     * Provides the strong exceptions guarantee for the current object:
+     * if an exception occurs, this object remains unchanged.
      * 
-     * When moving, the allocator of the current object does not change!
-     * After moving, the 'list' allocator does not change.
-     * The 'list' object remains in a valid but unspecified state.
+     * The allocator of the current object does not change when moved.
      * 
-     * If the current object's allocator and 'list' are equal, 
-     * memory is transferred to this object without copying.
+     * If the current object's allocator and 'list' are the same, 
+     * memory is transferred to the current object without moving elements.
      * 
-     * If the allocators are different,
-     * copying is performed using the current object's allocator.
+     * If the allocators do not match, new nodes are allocated with the
+     * current object's allocator and the elements are move-constructed
+     * from 'list'. Elements are not copied.
      * 
-     * Strong exceptions guarantee.
-     * If an exception occurs, the object is not modified.
+     * If allocation fails, 'list' remains unchanged.
+     * If an element's move constructor throws, 'list' may be left in a
+     * valid but unspecified state, since some of its elements may already
+     * have been moved from.
+     * 
+     * Self-move-assignment does nothing.
+     * 
+     * After moving, 'list' remains in a valid but unspecified state.
      * 
      * @throws out_of_memory_error
-     *      If there is not enough memory.
+     *      If there is not enough memory for the new nodes.
      * 
      * @throws
-     *      Any exception thrown by the element's copy constructor.
+     *      Any exception thrown by the element's move constructor.
      * 
      * @example
      *      tc::linked_list<int> ints = {1, 2, 3, 4, 5};
@@ -547,7 +554,7 @@ public:
      *      assert(moved.size() == 5);
      *      assert(moved.get_allocator() == alloc);
      */
-    linked_list& operator=(linked_list<T>&& other);
+    linked_list<T>& operator=(linked_list<T>&& list);
 
     /**
      * 
@@ -882,25 +889,12 @@ public:
     template<typename T>
     template<typename _T>
     typename linked_list<T>::node* linked_list<T>::new_node(_T&& t) {
-        
-        node* n = (node*) _allocator->allocate_align(sizeof(node), alignof(node));
-        if (!n)
-            throw_except<out_of_memory_error>("Out of memory");
-        
-        try {
-            new (n) node(std::forward<_T>(t));
-        } catch (...) {
-            _allocator->deallocate(n);
-            throw;
-        }
-        
-        return n;
+        return _allocator->allocate_object<node>(std::forward<_T>(t));
     }
 
     template<typename T>
     void linked_list<T>::delete_node(node* n) {
-        n->~list_node();
-        _allocator->deallocate(n);
+        _allocator->delete_object(n);
     }
 
     template<typename T>
@@ -975,7 +969,7 @@ public:
                 for (const T& e : list)
                 {
                     node* new_ = new_node(e);
-                    if (head == nullptr)
+                    if (!head)
                     {
                         head = tail = new_;
                     }
@@ -1018,7 +1012,10 @@ public:
         }
         else
         {
-            *this = list;
+            linked_list<T> tmp(get_allocator());
+            for (T& v : list)
+                tmp.add(std::move(v));
+            *this = std::move(tmp);
         }
         return *this;
     }

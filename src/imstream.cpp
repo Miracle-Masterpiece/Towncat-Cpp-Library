@@ -6,8 +6,11 @@ namespace tc
 {
 
 
-    imstream::imstream() : m_buffer(nullptr), m_capacity(0), m_offset(0) {
-
+    imstream::imstream() :
+        m_buffer(nullptr),
+        m_capacity(0), 
+        m_offset(0)
+    {
     }
 
     imstream::imstream(const char* buffer, std::size_t capacity) : m_buffer(buffer), m_capacity(capacity), m_offset(0) {

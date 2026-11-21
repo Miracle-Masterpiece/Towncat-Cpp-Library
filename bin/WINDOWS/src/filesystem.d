@@ -3,6 +3,7 @@ bin/WINDOWS/src/filesystem.o: src/filesystem.cpp \
   include/tc/internal/allocators/linear_allocator.hpp \
   include/tc/internal/allocators/allocator.hpp \
   include/tc/internal/allocators/base_allocator.hpp \
+  include/tc/internal/cpp/lang/traits/cv_traits.hpp \
   include/tc/internal/cpp/lang/utils/coder.hpp \
   include/tc/internal/cpp/lang/utils/utils.hpp \
   include/tc/internal/cpp/lang/utils/cond_compile.hpp \
@@ -19,7 +20,6 @@ bin/WINDOWS/src/filesystem.o: src/filesystem.cpp \
   include/tc/internal/cpp/lang/utils/objects.hpp \
   include/tc/internal/cpp/lang/utils/hash.hpp \
   include/tc/internal/cpp/lang/traits/pointer_traits.hpp \
-  include/tc/internal/cpp/lang/traits/cv_traits.hpp \
   include/tc/internal/cpp/lang/utils/limits.hpp \
   include/tc/internal/cpp/lang/common.hpp \
   include/tc/internal/cpp/lang/math.hpp \

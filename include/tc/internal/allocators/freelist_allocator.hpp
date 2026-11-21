@@ -165,6 +165,9 @@ public:
      */
     void  free_from_parent(void* p);
     
+    /**
+     * Constructs with a global allocator and size 128KB
+     */
     free_list_allocator();
     
     /**

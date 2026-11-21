@@ -2,6 +2,7 @@ bin/WINDOWS/src/wav_data.o: src/wav_data.cpp \
   include/tc/internal/cpp/lang/utils/audio/wav_data.hpp \
   include/tc/internal/allocators/allocator.hpp \
   include/tc/internal/allocators/base_allocator.hpp \
+  include/tc/internal/cpp/lang/traits/cv_traits.hpp \
   include/tc/internal/cpp/lang/io/istream.hpp \
   include/tc/internal/cpp/lang/errors.hpp \
   include/tc/internal/cpp/lang/string.hpp \
@@ -11,7 +12,6 @@ bin/WINDOWS/src/wav_data.o: src/wav_data.cpp \
   include/tc/internal/cpp/lang/traits/primitive_traits.hpp \
   include/tc/internal/cpp/lang/traits/sfinae.hpp \
   include/tc/internal/cpp/lang/traits/pointer_traits.hpp \
-  include/tc/internal/cpp/lang/traits/cv_traits.hpp \
   include/tc/internal/cpp/lang/numbers.hpp \
   include/tc/internal/cpp/lang/math/math.hpp \
   include/tc/internal/cpp/lang/exceptions.hpp \

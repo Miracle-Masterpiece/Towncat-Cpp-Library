@@ -16,17 +16,17 @@ class linear_allocator : public allocator {
     /**
      * Указатель на блок памяти аллокатора.
      */
-    void* _buffer;
+    void* m_buffer;
     
     /**
      * Общий объём доступной памяти.
      */
-    std::size_t _capacity;
+    std::size_t m_capacity;
     
     /**
      * Смещение для нового выделения блока.
      */
-    std::size_t _offset;
+    std::size_t m_offset;
     
     /**
      * 
@@ -127,7 +127,7 @@ public:
      * Возвращает распределитель в изначальное состояние.
      */
     void reset() {
-        _offset = 0;
+        m_offset = 0;
     }
     
     /**
@@ -137,7 +137,7 @@ public:
      *      Смещение от начала блока памяти. (Сколько байт было выделено).
      */
     std::size_t position() {
-        return _offset;
+        return m_offset;
     }
     
     /**

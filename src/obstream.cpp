@@ -7,8 +7,13 @@
 namespace tc
 {
 
-    obstream::obstream() : m_allocator(nullptr), m_buffer(nullptr), m_capacity(0), m_offset(0), m_out(nullptr) {
-
+    obstream::obstream() :
+        m_allocator(nullptr),
+        m_buffer(nullptr),
+        m_capacity(0),
+        m_offset(0),
+        m_out(nullptr)
+    {
     }
 
     obstream::obstream(ostream* stream, tca::allocator* allocator, std::size_t buf_size) : obstream() {
@@ -40,7 +45,12 @@ namespace tc
     }
 
     obstream::obstream(obstream&& stream) : 
-    m_allocator(stream.m_allocator), m_buffer(stream.m_buffer), m_capacity(stream.m_capacity), m_offset(stream.m_offset), m_out(stream.m_out) {
+        m_allocator(stream.m_allocator),
+        m_buffer(stream.m_buffer),
+        m_capacity(stream.m_capacity),
+        m_offset(stream.m_offset),
+        m_out(stream.m_out)
+    {
         stream.m_allocator   = nullptr;
         stream.m_buffer      = nullptr;
         stream.m_capacity    = 0;

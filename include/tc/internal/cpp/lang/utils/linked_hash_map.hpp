@@ -402,23 +402,35 @@ public:
      *
      * Moves elements from the passed linked_hash_map to this linked_hash_map.
      *
+     * The allocator of the current object does not change when moved.
+     *
      * If the allocators are the same, ownership of the resource is simply transferred.
-     * If the allocators are different, the elements are copied.
      *
-     * Strong exception guarantee.
-     * If an exception is thrown during copying, the objects are not modified.
+     * If the allocators do not match, new nodes are allocated with the
+     * current object's allocator and the elements are move-constructed
+     * from 'map'. Elements are not copied.
      *
-     * After moving, 'map' saves its allocator
+     * Provides the strong exceptions guarantee for the current object:
+     * if an exception occurs, this object remains unchanged.
+     *
+     * If allocation fails, 'map' remains unchanged.
+     * If an element's move constructor throws, 'map' may be left in a
+     * valid but unspecified state, since some of its elements may already
+     * have been moved from.
+     *
+     * Self-move-assignment does nothing.
+     *
+     * After moving, 'map' keeps its allocator
      * and remains in a valid but unspecified state.
      *
      * @param map
      *       The map from which the elements will be moved.
      *
      * @throws out_of_memory_error
-     *       If there is not enough memory..
+     *       If there is not enough memory.
      *
      * @throws
-     *       Any exception thrown by the element's copy constructor. * 
+     *       Any exception thrown by the element's move constructor.
      * 
      * @example 
      *       tc::linked_hash_map<int, int> map = {{1, 1}, {2, 2}}; 
@@ -426,8 +438,8 @@ public:
      *       tca::malloc_free_allocator alloc; 
      *       tc::linked_hash_map<int, int> moved(&alloc); 
      *       
-     *       moved = std::move(map); //Allocators are different, so this will result in a copy 
-     *       assert(moved.get_allocator() = &alloc); 
+     *       moved = std::move(map); //Allocators are different, so elements are moved into a new buffer 
+     *       assert(moved.get_allocator() == &alloc); 
      * 
      * @example 
      *       tc::linked_hash_map<int, int> map = {{1, 1}, {2, 2}}; 
@@ -435,7 +447,7 @@ public:
      *       
      *       moved = std::move(map); //Allocators are the same, fair move
      * 
-     *       assert(moved.get_allocator() = map.get_allocator());
+     *       assert(moved.get_allocator() == map.get_allocator());
      *
      */
     linked_hash_map<TKEY, TVALUE, THASHER, TEQUALER>& operator= (linked_hash_map<TKEY, TVALUE, THASHER, TEQUALER>&& map);
@@ -964,7 +976,12 @@ public:
             }
             else
             {
-                *this = map;
+                linked_hash_map<TKEY, TVALUE, THASHER, TEQUALER>& tmp(get_allocator());
+                for (pair<TKEY, TVALUE>& p : map)
+                {
+                    tmp.put(std::move(p.first), std::move(p.second));
+                }
+                *this = std::move(tmp);
             }
         }
         return *this;

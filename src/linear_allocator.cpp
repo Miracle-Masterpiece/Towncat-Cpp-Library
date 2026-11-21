@@ -8,52 +8,54 @@ namespace tca
 {
 
     linear_allocator::linear_allocator() : 
-    allocator(nullptr),
-    _buffer(nullptr),
-    _capacity(0),
-    _offset(0) {
-
+        allocator(nullptr),
+        m_buffer(nullptr),
+        m_capacity(0),
+        m_offset(0)
+    {
     }
 
     linear_allocator::linear_allocator(void* baseBuffer, std::size_t capacity) : 
-    allocator(nullptr),
-    _buffer(baseBuffer), 
-    _capacity(capacity), 
-    _offset(0) {
-
+        allocator(nullptr),
+        m_buffer(baseBuffer), 
+        m_capacity(capacity), 
+        m_offset(0)
+    {
     }
 
     linear_allocator::linear_allocator(std::size_t capacity, base_allocator* baseAllocator) : 
-    allocator(baseAllocator), 
-    _buffer(nullptr), 
-    _capacity(capacity),
-    _offset(0) {
-        _buffer = m_parent->allocate_align(capacity, alignof(std::max_align_t));
+        allocator(baseAllocator), 
+        m_buffer(nullptr), 
+        m_capacity(capacity),
+        m_offset(0)
+    {
+        m_buffer = m_parent->allocate_align(capacity, alignof(std::max_align_t));
     }
 
     linear_allocator::linear_allocator(linear_allocator&& alloc) : 
-    allocator(std::move(alloc)), 
-    _buffer(alloc._buffer), 
-    _capacity(alloc._capacity), 
-    _offset(alloc._offset) {
-        alloc._buffer   = nullptr;
-        alloc._capacity = 0;
-        alloc._offset   = 0;
+        allocator(std::move(alloc)), 
+        m_buffer(alloc.m_buffer), 
+        m_capacity(alloc.m_capacity), 
+        m_offset(alloc.m_offset)
+    {
+        alloc.m_buffer   = nullptr;
+        alloc.m_capacity = 0;
+        alloc.m_offset   = 0;
     }
     
     linear_allocator& linear_allocator::operator= (linear_allocator&& alloc) {
         if (&alloc != this) {
             if (m_parent != nullptr)
-                m_parent->deallocate(_buffer, _capacity);
+                m_parent->deallocate(m_buffer, m_capacity);
     
             base_allocator::operator=(std::move(alloc));
 
-            _buffer     = alloc._buffer;
-            _capacity   = alloc._capacity;
-            _offset     = alloc._offset;
-            alloc._buffer   = nullptr;
-            alloc._capacity = 0;
-            alloc._offset   = 0;
+            m_buffer     = alloc.m_buffer;
+            m_capacity   = alloc.m_capacity;
+            m_offset     = alloc.m_offset;
+            alloc.m_buffer   = nullptr;
+            alloc.m_capacity = 0;
+            alloc.m_offset   = 0;
 
         }
         return *this;
@@ -61,25 +63,25 @@ namespace tca
 
     linear_allocator::~linear_allocator() {
         if (m_parent != nullptr)
-            m_parent->deallocate(_buffer, _capacity);
+            m_parent->deallocate(m_buffer, m_capacity);
     }
     
     void* linear_allocator::allocate(std::size_t sz) {
-        if ((_offset + sz > _capacity) || _buffer == nullptr){
+        if ((m_offset + sz > m_capacity) || m_buffer == nullptr){
             return nullptr;
         }
-        char* buf = ((char*) _buffer) + _offset;
-        _offset += sz;
+        char* buf = ((char*) m_buffer) + m_offset;
+        m_offset += sz;
         return (void*) buf;
     }
 
     void* linear_allocator::allocate_align(std::size_t sz, std::size_t align) {
-        std::size_t off = align_up(_offset, align);
-        if ((_offset + off + sz > _capacity) || _buffer == nullptr)
+        std::size_t off = align_up(m_offset, align);
+        if ((m_offset + off + sz > m_capacity) || m_buffer == nullptr)
             return nullptr;
-        _offset += off;
-        char* buf = ((char*) _buffer) + _offset;
-        _offset += sz;
+        m_offset += off;
+        char* buf = ((char*) m_buffer) + m_offset;
+        m_offset += sz;
         return (void*) buf;
     }
     
@@ -88,7 +90,7 @@ namespace tca
     }
 
     int linear_allocator::to_string(char buf[], std::size_t buf_size) const {
-        return snprintf(buf, buf_size, "[size %zu, offset %zu, free %zu]", _capacity, _offset, _capacity - _offset);
+        return snprintf(buf, buf_size, "[size %zu, offset %zu, free %zu]", m_capacity, m_offset, m_capacity - m_offset);
     }
 
     void linear_allocator::print() const {

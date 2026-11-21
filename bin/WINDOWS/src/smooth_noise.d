@@ -13,8 +13,8 @@ bin/WINDOWS/src/smooth_noise.o: src/smooth_noise.cpp \
   include/tc/internal/cpp/lang/types.hpp \
   include/tc/internal/allocators/allocator.hpp \
   include/tc/internal/allocators/base_allocator.hpp \
-  include/tc/internal/cpp/lang/utils/arrays.hpp \
   include/tc/internal/cpp/lang/traits/cv_traits.hpp \
+  include/tc/internal/cpp/lang/utils/arrays.hpp \
   include/tc/internal/cpp/lang/utils/comparator.hpp \
   include/tc/internal/cpp/lang/common.hpp \
   include/tc/internal/cpp/lang/utils/objects.hpp \

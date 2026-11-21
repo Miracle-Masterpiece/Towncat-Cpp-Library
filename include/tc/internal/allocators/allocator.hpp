@@ -2,6 +2,8 @@
 #define AF0BC140_8E70_4FF6_AB4C_FE8A95461BEF
 
 #include <tc/internal/allocators/base_allocator.hpp>
+#include <iostream>
+#include <tc/internal/cpp/lang/traits/cv_traits.hpp>
 
 namespace tca
 {
@@ -88,11 +90,94 @@ public:
     void deallocate(void*, std::size_t) override;
 
     /**
+     * 
+     */
+    template<typename T, typename... Args>
+    T* allocate_object(Args&&... args);
+    
+    /**
+     * 
+     */
+    template<typename T>
+    void delete_object(T* ptr);
+
+    /**
+     * 
+     */
+    template<typename T, typename... Args>
+    T* allocate_array(std::size_t n, const Args&... args);
+    
+    /**
+     * 
+     */
+    template<typename T>
+    void delete_array(T* ptr, std::size_t n);
+
+    /**
      * Virtual destructor.
      */
     virtual ~allocator();
 };
 
+    template<typename T, typename... Args>
+    T* allocator::allocate_object(Args&&... args) {
+        void* p = allocate_align(sizeof(T), alignof(T));
+        if (!p)
+            return nullptr;
+        try {
+            return new (p) T(std::forward<Args>(args)...);
+        } catch (...) {
+            deallocate(p);
+            throw;
+        }
+    }
+    
+    template<typename T>
+    void allocator::delete_object(T* ptr) {
+        ptr->~T();
+        deallocate(const_cast<typename tc::remove_cv<T>::type*>(ptr));
+    }
+
+    
+    template<typename T, typename... Args>
+    T* allocator::allocate_array(std::size_t n, const Args&... args) {
+        typedef typename tc::remove_cv<T>::type Tvalue;
+        
+        Tvalue* p = static_cast<Tvalue*>(
+            allocate_align(sizeof(T) * n, alignof(T))
+        );
+        
+        if (!p)
+        {
+            return nullptr;
+        }
+
+        std::size_t constructed = 0;
+        try {
+            while (constructed < n)
+            {
+                new (&p[constructed++]) Tvalue(args...);
+            }
+        } catch (...) {
+            while (constructed > 0)
+            {
+                p[--constructed].~T();
+            }
+            deallocate(p);
+            throw;
+        }
+
+        return p;
+    }
+
+    template<typename T>
+    void allocator::delete_array(T* p, std::size_t len) {
+        while (len > 0)
+        {
+            p[--len].~T();
+        }
+        deallocate(const_cast<typename tc::remove_cv<T>::type*>(p));
+    }
 }
 
 namespace tca

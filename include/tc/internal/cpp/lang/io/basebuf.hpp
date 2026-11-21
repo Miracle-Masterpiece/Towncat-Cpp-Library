@@ -42,12 +42,30 @@ public:
     /**
      * 
      */
-    basebuf() : m_data(nullptr), m_capacity(0), m_position(0), m_limit(0), m_mark(npos()), m_order(system::native_byte_order()), m_readonly(false) {}
+    basebuf() :
+        m_data(nullptr),
+        m_capacity(0),
+        m_position(0),
+        m_limit(0),
+        m_mark(npos()),
+        m_order(system::native_byte_order()),
+        m_readonly(false)
+    {
+    }
     
     /**
      * 
      */
-    basebuf(char* data, std::size_t cap) : m_data(data), m_capacity(cap), m_position(0), m_limit(cap), m_mark(npos()), m_order(system::native_byte_order()), m_readonly(false) {}
+    basebuf(char* data, std::size_t cap) :
+        m_data(data),
+        m_capacity(cap),
+        m_position(0),
+        m_limit(cap),
+        m_mark(npos()), 
+        m_order(system::native_byte_order()),
+        m_readonly(false)
+    {
+    }
 
     /**
      * Returns the position of this buffer.

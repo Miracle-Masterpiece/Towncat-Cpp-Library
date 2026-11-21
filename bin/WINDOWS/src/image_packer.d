@@ -2,6 +2,7 @@ bin/WINDOWS/src/image_packer.o: src/image_packer.cpp \
   include/tc/internal/allocators/linear_allocator.hpp \
   include/tc/internal/allocators/allocator.hpp \
   include/tc/internal/allocators/base_allocator.hpp \
+  include/tc/internal/cpp/lang/traits/cv_traits.hpp \
   include/tc/internal/cpp/lang/utils/images/image_packer.hpp \
   include/tc/internal/cpp/lang/utils/unique_ptr.hpp \
   include/tc/internal/cpp/lang/exceptions.hpp \
@@ -10,7 +11,6 @@ bin/WINDOWS/src/image_packer.o: src/image_packer.cpp \
   include/tc/internal/cpp/lang/traits/primitive_traits.hpp \
   include/tc/internal/cpp/lang/traits/sfinae.hpp \
   include/tc/internal/cpp/lang/utils/arrays.hpp \
-  include/tc/internal/cpp/lang/traits/cv_traits.hpp \
   include/tc/internal/cpp/lang/utils/comparator.hpp \
   include/tc/internal/cpp/lang/common.hpp \
   include/tc/internal/cpp/lang/traits/relatoship_traits.hpp \

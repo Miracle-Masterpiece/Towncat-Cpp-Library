@@ -9,6 +9,7 @@ bin/WINDOWS/src/io_helpers.o: src/io_helpers.cpp \
   include/tc/internal/allocators/linear_allocator.hpp \
   include/tc/internal/allocators/allocator.hpp \
   include/tc/internal/allocators/base_allocator.hpp \
+  include/tc/internal/cpp/lang/traits/cv_traits.hpp \
   include/tc/internal/io/io_helpers.hpp \
   include/tc/internal/cpp/lang/errors.hpp \
   include/tc/internal/cpp/lang/string.hpp \
@@ -16,7 +17,6 @@ bin/WINDOWS/src/io_helpers.o: src/io_helpers.cpp \
   include/tc/internal/cpp/lang/utils/objects.hpp \
   include/tc/internal/cpp/lang/utils/hash.hpp \
   include/tc/internal/cpp/lang/traits/pointer_traits.hpp \
-  include/tc/internal/cpp/lang/traits/cv_traits.hpp \
   include/tc/internal/cpp/lang/numbers.hpp \
   include/tc/internal/cpp/lang/math/math.hpp \
   include/tc/internal/cpp/lang/utils/limits.hpp \

@@ -16,7 +16,8 @@ LINKER   = clang++
 STANDARD = -std=c++11 -O0
 DEFINE   =
 INCLUDE  = -I"include"
-WARNING  = -Wall -pedantic -Wextra -Wsign-promo -Wfloat-equal -Wconversion -Wno-unused-parameter -Wno-unused-value -Wnon-virtual-dtor -Wno-unused-function
+#WARNING = -Wall -pedantic -Wextra -Wsign-promo -Wfloat-equal -Wconversion -Wno-unused-parameter -Wno-unused-value -Wnon-virtual-dtor -Wno-unused-function
+WARNING =
 
 WINDOWS_LDD_LIB = -lws2_32
 LINUX_LDD_LIB   = 

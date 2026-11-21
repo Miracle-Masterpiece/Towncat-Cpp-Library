@@ -1,0 +1,4 @@
+#ifndef C79D101B_BF71_4195_9B73_18EFC1E719EE
+#define C79D101B_BF71_4195_9B73_18EFC1E719EE
+#include <tc/internal/cpp/lang/utils/arrays.hpp>
+#endif /* C79D101B_BF71_4195_9B73_18EFC1E719EE */

@@ -6,8 +6,14 @@
 namespace tc
 {
 
-    ibstream::ibstream() : m_allocator(nullptr), m_buffer(nullptr), m_capacity(0), m_offset(0), m_limit(0), m_in(nullptr) {
-
+    ibstream::ibstream() :
+        m_allocator(nullptr),
+        m_buffer(nullptr),
+        m_capacity(0),
+        m_offset(0),
+        m_limit(0),
+        m_in(nullptr)
+    {
     }
 
     ibstream::ibstream(istream* stream, std::size_t buf_size, tca::allocator* allocator) : ibstream() {
@@ -29,12 +35,13 @@ namespace tc
     }
     
     ibstream::ibstream(ibstream&& stream) : 
-    m_allocator(stream.m_allocator), 
-    m_buffer(stream.m_buffer),
-    m_capacity(stream.m_capacity),
-    m_offset(stream.m_offset),
-    m_limit(stream.m_limit),
-    m_in(stream.m_in) {
+        m_allocator(stream.m_allocator), 
+        m_buffer(stream.m_buffer),
+        m_capacity(stream.m_capacity),
+        m_offset(stream.m_offset),
+        m_limit(stream.m_limit),
+        m_in(stream.m_in)
+    {
         stream.m_allocator   = nullptr;
         stream.m_buffer      = nullptr;
         stream.m_capacity    = 0;

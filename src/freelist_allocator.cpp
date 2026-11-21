@@ -171,8 +171,12 @@ namespace tca
 {
     using fla = free_list_allocator;
     
-    fla:: free_list_allocator() : allocator(nullptr), page_list(nullptr), tree(), page_size(0) {
-
+    fla:: free_list_allocator() :
+        allocator(get_default_allocator()),
+        page_list(nullptr),
+        tree(),
+        page_size(static_cast<std::size_t>(PAGE_SIZE))
+    {
     }
 
     fla:: free_list_allocator(allocator* parent, std::size_t page_size) :

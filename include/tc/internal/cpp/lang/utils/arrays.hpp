@@ -208,6 +208,41 @@ namespace tc
         return data;
     }
 
+    template<typename T, typename... Args>
+    void uninitialized_construct_n(T* array, std::size_t length, const Args&... args) {
+        JSTD_DEBUG_CODE(check_non_null(array, "'array' is null"));
+
+        std::size_t constructed = 0;
+        try {
+            for (;constructed < length; ++constructed)
+                new (array + constructed) T(args...);
+        } catch (...) {
+            while (constructed > 0)
+                array[--constructed].~T();
+            throw;
+        }
+    }
+
+    template<typename T, typename... Args>
+    T* allocate_and_initialize_n_varargs(std::size_t n, tca::allocator* alloc, const Args&... args) {
+        JSTD_DEBUG_CODE(check_non_null(alloc, "'alloc' is null"));
+
+        typedef typename remove_cv<T>::type Tvalue;
+
+        Tvalue* data = (Tvalue*) alloc->allocate_align(sizeof(T) * n, alignof(T));
+        if (!data)
+            return nullptr;
+
+        try {
+            uninitialized_construct_n(data, n, args...);
+        } catch(...) {
+            alloc->deallocate(data);
+            throw;
+        }
+
+        return data;
+    }
+
     /**
      * Destroys a range of objects.
      * 
@@ -327,7 +362,7 @@ namespace tc
         std::size_t moved = 0;
         try {
             for (;moved < length; ++moved)
-                new (dst + moved) T(std::move(src[moved]));
+                new (&dst[moved]) T(std::move(src[moved]));
         } catch (...) {
             while (moved > 0)
                 dst[--moved].~T();

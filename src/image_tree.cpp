@@ -10,33 +10,36 @@ namespace texturing
 {
 
     node::node() : 
-    m_allocator(nullptr), 
-    m_left(), 
-    m_right(), 
-    m_rect(), 
-    m_ID(NULL_ID) {
-
+        m_allocator(nullptr), 
+        m_left(), 
+        m_right(), 
+        m_rect(), 
+        m_ID(NULL_ID)
+    {
     }
 
-    node::node(int w, int h, tca::allocator* allocator) : node({0, 0, w, h}, allocator) {
+    node::node(int w, int h, tca::allocator* allocator) :
+        node({0, 0, w, h}, allocator)
+    {
 
     }
 
     node::node(const rect& r, tca::allocator* allocator) : 
-    m_allocator(allocator), 
-    m_left(), 
-    m_right(), 
-    m_rect(r), 
-    m_ID(NULL_ID) {
-
+        m_allocator(allocator), 
+        m_left(), 
+        m_right(), 
+        m_rect(r), 
+        m_ID(NULL_ID)
+    {
     }
 
     node::node(node&& n) :
-    m_allocator(n.m_allocator),
-    m_left(std::move(n.m_left)),
-    m_right(std::move(n.m_right)),
-    m_rect(n.m_rect),
-    m_ID(n.m_ID) {
+        m_allocator(n.m_allocator),
+        m_left(std::move(n.m_left)),
+        m_right(std::move(n.m_right)),
+        m_rect(n.m_rect),
+        m_ID(n.m_ID)
+    {
         n.m_ID          = NULL_ID;
     }
     

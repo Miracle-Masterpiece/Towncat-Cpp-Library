@@ -7,28 +7,30 @@ namespace tc
 {
     
     lz4_compressor::lz4_compressor() : compressor(),
-    rp(0),
-    lit_start(0),
-    state(state::FIND_MATCH),
-    lit_len(0),
-    lit_writed(0),
-    offset(0),
-    lit_rem(0),
-    match_rem(0),
-    match_len(0) {
+        rp(0),
+        lit_start(0),
+        state(state::FIND_MATCH),
+        lit_len(0),
+        lit_writed(0),
+        offset(0),
+        lit_rem(0),
+        match_rem(0),
+        match_len(0)
+    {
         
     }
 
     lz4_compressor::lz4_compressor(lz4_compressor&& other) : compressor(std::move(other)),
-    rp(0),
-    lit_start(0),
-    state(state::FIND_MATCH),
-    lit_len(0),
-    lit_writed(0),
-    offset(0),
-    lit_rem(0),
-    match_rem(0),
-    match_len(0) {
+        rp(0),
+        lit_start(0),
+        state(state::FIND_MATCH),
+        lit_len(0),
+        lit_writed(0),
+        offset(0),
+        lit_rem(0),
+        match_rem(0),
+        match_len(0)
+    {
         std::swap(rp,           other.rp);
         std::swap(lit_start,    other.lit_start);
         std::swap(state,        other.state);

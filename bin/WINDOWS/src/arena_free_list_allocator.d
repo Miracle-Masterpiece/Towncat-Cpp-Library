@@ -3,6 +3,7 @@ bin/WINDOWS/src/arena_free_list_allocator.o: \
   include/tc/internal/allocators/arena_free_list_allocator.hpp \
   include/tc/internal/allocators/allocator.hpp \
   include/tc/internal/allocators/base_allocator.hpp \
+  include/tc/internal/cpp/lang/traits/cv_traits.hpp \
   include/tc/internal/cpp/lang/utils/raw_binary_tree.hpp \
   include/tc/internal/cpp/lang/utils/comparator.hpp \
   include/tc/internal/cpp/lang/math/math.hpp \

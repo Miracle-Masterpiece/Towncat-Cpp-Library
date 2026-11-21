@@ -22,6 +22,8 @@ namespace map
     */
     template<typename ENTRY, typename KEY_, typename VALUE_>
     ENTRY* alloc_entry(KEY_&& key, VALUE_&& value, std::size_t hashcode, tca::allocator* alloc) {
+        return alloc->allocate_object<ENTRY>(std::forward<KEY_>(key), std::forward<VALUE_>(value), hashcode);
+        #if 0
         void* mem = alloc->allocate_align(sizeof(ENTRY), alignof(ENTRY));
         if (!mem)
             throw_except<out_of_memory_error>("Out of memory!");
@@ -35,6 +37,7 @@ namespace map
         }
         
         return e;
+        #endif
     }
 
     /**
@@ -48,9 +51,12 @@ namespace map
     */
     template<typename ENTRY>
     void free_entry(ENTRY* e, tca::allocator* alloc) {
+        alloc->delete_object(e);
+        #if 0
         assert(e != nullptr);
         e->~ENTRY();
         alloc->deallocate(e);
+        #endif
     }
     
     template<typename ENTRY_T>

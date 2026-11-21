@@ -4,11 +4,16 @@
 namespace tc
 {
 
-    decompressor::decompressor() : input(nullptr), input_size(0) {
-
+    decompressor::decompressor() :
+        input(nullptr),
+        input_size(0)
+    {
     }
 
-    decompressor::decompressor(decompressor&& other) : input(other.input), input_size(other.input_size) {
+    decompressor::decompressor(decompressor&& other) :
+        input(other.input),
+        input_size(other.input_size)
+    {
         other.input         = nullptr;
         other.input_size    = 0;
     }
