@@ -18,7 +18,6 @@ namespace tca
  *  Move semantics
  */
 class allocator : public tca::base_allocator {
-    
     /**
      * 
      */
@@ -28,7 +27,6 @@ class allocator : public tca::base_allocator {
      * 
      */
     allocator& operator= (const allocator&);
-
 public:
     /**
      * Default constructor.
@@ -90,25 +88,134 @@ public:
     void deallocate(void*, std::size_t) override;
 
     /**
-     * 
+     * Allocates and constructs a single object of type T.
+     *
+     * Obtains raw storage from this allocator sufficient for one T and
+     * constructs the object in-place using the forwarded arguments
+     *
+     * @tparam T
+     *      Type of the object to allocate and construct.
+     *
+     * @tparam Args
+     *      Types of the constructor arguments (deduced).
+     *
+     * @param args
+     *      Arguments forwarded to the constructor of T.
+     *
+     * @return
+     *      Pointer to the newly constructed object, or nullptr if the
+     *      underlying allocator could not provide the requested storage.
+     *
+     * @throws
+     *      Any exception propagated from the constructor of T. In that
+     *      case the previously allocated storage is released
+     *
+     * @warning
+     *      The returned pointer must be released with delete_object<T>()
+     *      on this same allocator. Passing it to operator delete, free(),
+     *      or to a different allocator results in undefined behavior.
+     *
+     * @see delete_object
      */
     template<typename T, typename... Args>
     T* allocate_object(Args&&... args);
     
     /**
-     * 
+     * Destroys and deallocates an object previously created by
+     * allocate_object().
+     *
+     * Calls the destructor of T and then returns the underlying storage
+     * to this allocator.
+     *
+     * @tparam T
+     *      Type of the object. Must match the type used with
+     *      allocate_object().
+     *
+     * @param ptr
+     *      Pointer to an object previously returned by
+     *      allocate_object<T>() on this allocator, or nullptr.
+     *      Passing nullptr is a no-op.
+     *
+     * @warning
+     *      Passing a pointer that was not obtained from
+     *      allocate_object<T>() on the same allocator, passing a pointer
+     *      to an already destroyed object, or using a mismatched T results
+     *      in undefined behavior.
+     *
+     * @see allocate_object
      */
     template<typename T>
     void delete_object(T* ptr);
 
     /**
-     * 
+     * Allocates and constructs an array of n objects of type T.
+     *
+     * Obtains contiguous raw storage for n elements and constructs each
+     * element in-place using the supplied arguments
+     *
+     * @tparam T
+     *      Type of the array elements.
+     *
+     * @tparam Args
+     *      Types of the constructor arguments (deduced).
+     *
+     * @param n
+     *      Number of elements to allocate and construct.
+     *
+     * @param args
+     *      Arguments forwarded to the constructor of each element.
+     *
+     * @return
+     *      Pointer to the first element of the newly constructed array,
+     *      or nullptr if the underlying allocator could not provide the
+     *      requested storage.
+     *
+     * @throws
+     *      Any exception propagated from the constructor of T. In that
+     *      case the already constructed elements are destroyed in reverse
+     *      order and the storage is released.
+     *
+     * @warning
+     *      The returned pointer must be released with delete_array<T>()
+     *      on this same allocator, passing the same value of n. Passing it
+     *      to operator delete[], free(), or to a different allocator
+     *      results in undefined behavior.
+     * @see delete_array
      */
     template<typename T, typename... Args>
     T* allocate_array(std::size_t n, const Args&... args);
     
     /**
-     * 
+     * Destroys and deallocates an array previously created by
+     * allocate_array().
+     *
+     * Calls the destructor of each of the n elements (in reverse order of
+     * construction) and then returns the underlying storage to this
+     * allocator.
+     *
+     * @tparam T
+     *      Type of the array elements. Must match the type used with
+     *      allocate_array().
+     *
+     * @param ptr
+     *      Pointer previously returned by allocate_array<T>() on this
+     *      allocator, or nullptr.
+     *
+     * @param n
+     *      Number of elements in the array. Must equal the value passed to
+     *      allocate_array().
+     *
+     * @note
+     *      Passing nullptr is a no-op, but n is still expected to match
+     *      the original allocation.
+     *
+     * @warning
+     *      Passing a pointer that was not obtained from
+     *      allocate_array<T>() on the same allocator, passing a wrong n,
+     *      using a mismatched T, or double-deleting results in undefined
+     *      behavior.
+     *
+     * @see allocate_array
      */
     template<typename T>
     void delete_array(T* ptr, std::size_t n);
@@ -188,7 +295,7 @@ namespace internal
     extern thread_local allocator* scoped_allocator;
 }
 
-/**
+    /**
      * Returns the global default allocator.
      * 
      * The default allocator is used when no specific allocator is provided.

@@ -21,6 +21,22 @@ namespace tca
 
 namespace tc
 {
+    /**
+     * Replaces 'obj' with 'new_val' and returns the old value.
+     *
+     * @param obj
+     *      Object to be replaced
+     * 
+     * @param new_val
+     *      Replacement value
+     * 
+     * @return
+     *      Previous value of 'obj'
+     *
+     * @example
+     *      int a = 1;
+     *      int old = tc::exchange(a, 2); // old == 1, a == 2
+     */
     template<typename T, typename U = T>
     T exchange(T& obj, U&& new_val) {
         T tmp   = std::move(obj);
@@ -28,14 +44,70 @@ namespace tc
         return tmp;
     }
 
+    /**
+     * Rounds 'size' up to the nearest multiple of 'align'.
+     *
+     * @param size
+     *      Value to align
+     * 
+     * @param align
+     *      Alignment (must be a power of two)
+     * 
+     * @return
+     *      Smallest multiple of 'align' that is >= 'size'
+     *
+     * @example
+     *      std::size_t aligned = tca::align_up(13, 8); // 16
+     */
     template<typename T>
     constexpr T align_up(T size, T align) {
         return tca::align_up(size, align);
     }
 
+    /**
+     * Computes the number of bytes needed to pad {@code p} up to the next
+     * multiple of {@code align}.
+     *
+     * @param p
+     *      Current offset
+     * 
+     * @param align
+     *      Alignment (must be a power of two)
+     * 
+     * @return
+     *      Padding size in [0, align)
+     *
+     * @example
+     *      std::size_t pad = tca::calc_padding_for(13, 8); // 3
+     */
     template<typename T>
     T calc_padding_for(T p, std::size_t align) {
         return tca::calc_padding_for(p, align);
+    }
+
+    /**
+     * Checks that 'base + length' does not exceed 'max_length'.
+     *
+     * @param base
+     *      Starting offset
+     * 
+     * @param length
+     *      Interval length
+     * 
+     * @param max_length
+     *      Upper bound
+     * 
+     * @return
+     *      True if 'length <= max_length' and base <= max_length - length;
+     *      Otherwise 'false'
+     *
+     * @example
+     *      std::size_t base = 10, length = 5, max = 20;
+     *      bool ok = tc::check_bound(base, length, max); // true, because 10 + 5 <= 20
+     */
+    template<typename T>
+    bool check_bound(const T& base, const T& length, const T& max_length) {
+        return max_length >= length && max_length - length >= base;
     }
 }
 
