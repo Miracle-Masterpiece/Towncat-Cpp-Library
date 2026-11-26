@@ -109,6 +109,22 @@ namespace tc
     bool check_bound(const T& base, const T& length, const T& max_length) {
         return max_length >= length && max_length - length >= base;
     }
+
+    /**
+     * Checks whether 'x' is a power of two.
+     * Zero is not considered a power of two.
+     * 
+     * @example
+     *      assert(tc::is_power2(1));
+     *      assert(tc::is_power2(2));
+     *      assert(tc::is_power2(1024));
+     *      assert(!tc::is_power2(0));
+     *      assert(!tc::is_power2(3));
+     */
+    template<typename T>
+    bool is_power2(const T& x) {
+        return (x != 0) && (x & (x - 1)) == 0;
+    }
 }
 
 #endif//ALLOCATORS_HELPERS_H
