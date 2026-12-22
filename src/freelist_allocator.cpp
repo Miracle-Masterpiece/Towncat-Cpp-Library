@@ -419,7 +419,7 @@ namespace tca
         
         uintptr_t  user_ptr     = reinterpret_cast<uintptr_t>(p);
         uintptr_t  fallback_ptr = user_ptr - sizeof(fallback_t);
-        fallback_t      fallback     = *reinterpret_cast<fallback_t*>(fallback_ptr);
+        fallback_t fallback     = *reinterpret_cast<fallback_t*>(fallback_ptr);
 
         memblock* block = reinterpret_cast<memblock*>(user_ptr - fallback);
 

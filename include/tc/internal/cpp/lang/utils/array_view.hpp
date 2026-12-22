@@ -2,7 +2,7 @@
 #define AEAB2A40_A1EB_41B4_BDCC_0FACEDA58362
 
 #include <tc/internal/cpp/lang/utils/cond_compile.hpp>
-
+#include <cstddef>
 #ifndef NDEBUG
  #include <tc/internal/cpp/lang/exceptions.hpp>
 #endif //NDEBUG

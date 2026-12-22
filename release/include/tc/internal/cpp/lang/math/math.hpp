@@ -440,6 +440,44 @@ namespace math
     }
 
     /**
+     * 
+     */
+    template<typename T>
+    T floor_div(const T& x, const T& y) {
+        const T rem = x % y;
+        const T d = x / y;
+        if ((x ^ y) < 0 && (rem != 0))
+        {
+            return d - T(1);
+        }
+        return d;
+    }
+    
+    /**
+     * 
+     */
+    template<>
+    float floor_div<float>(const float& x, const float& y) {
+        return ::floorf(x / y);
+    }
+    
+    /**
+     * 
+     */
+    template<>
+    double floor_div<double>(const double& x, const double& y) {
+        return ::floor(x / y);
+    }
+    
+    /**
+     * 
+     */
+    template<>
+    long double floor_div<long double>(const long double& x, const long double& y) {
+        return ::floorl(x / y);
+    }
+
+    /**
      * @return
      *      Псевдо-случайное значение в диапазоне [0, 1 (не включительно!)]
      */

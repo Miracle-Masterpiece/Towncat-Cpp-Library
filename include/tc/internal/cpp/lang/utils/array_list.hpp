@@ -85,7 +85,7 @@ class ptr_iterator {
             if (ptr >= end)
                 throw_except<index_out_of_bound_exception>("Iterator out of bound");
         }
-    );
+    )
     
 public:
     /**

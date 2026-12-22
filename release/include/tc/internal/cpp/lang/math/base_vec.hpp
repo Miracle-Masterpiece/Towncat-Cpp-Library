@@ -64,14 +64,26 @@ struct base_vec {
     Tderived operator+ (const Tderived& rhs) const {
         Tderived result;
         for (std::size_t i = 0; i < Tsize; ++i)
-            result.data() = data()[i] + rhs.data()[i];
+            result.data()[i] = data()[i] + rhs.data()[i];
+        return result;
+    }
+    
+    Tderived& operator+= (const Tderived& rhs) {
+        for (std::size_t i = 0; i < Tsize; ++i)
+            data()[i] += rhs.data()[i];
         return result;
     }
     
     Tderived operator- (const Tderived& rhs) const {
         Tderived result;
         for (std::size_t i = 0; i < Tsize; ++i)
-            result.data()[i] = data()[i] - rhs.data()[i];
+            result.data()[i] -= data()[i] - rhs.data()[i];
+        return result;
+    }
+    
+    Tderived& operator-= (const Tderived& rhs) {
+        for (std::size_t i = 0; i < Tsize; ++i)
+            data()[i] -= rhs.data()[i];
         return result;
     }
     
@@ -82,10 +94,22 @@ struct base_vec {
         return result;
     }
     
+    Tderived& operator*= (const Tderived& rhs) {
+        for (std::size_t i = 0; i < Tsize; ++i)
+            data()[i] *= rhs.data()[i];
+        return result;
+    }
+    
     Tderived operator/ (const Tderived& rhs) const {
         Tderived result;
         for (std::size_t i = 0; i < Tsize; ++i)
             result.data()[i] = data()[i] / rhs.data()[i];
+        return result;
+    }
+    
+    Tderived& operator/= (const Tderived& rhs) {
+        for (std::size_t i = 0; i < Tsize; ++i)
+            data()[i] /= rhs.data()[i];
         return result;
     }
 
@@ -201,6 +225,12 @@ struct tvec<Ttype, Tsize, Tderived, integral_policy> : base_vec<Ttype, Tsize, Td
         return result;
     }
     
+    Tderived& operator&= (const Tderived& rhs) {
+        for (std::size_t i = 0; i < Tsize; ++i)
+            data()[i] &= rhs.data()[i];
+        return result;
+    }
+    
     Tderived operator| (const Tderived& rhs) const {
         Tderived result;
         for (std::size_t i = 0; i < Tsize; ++i)
@@ -208,10 +238,15 @@ struct tvec<Ttype, Tsize, Tderived, integral_policy> : base_vec<Ttype, Tsize, Td
         return result;
     }
     
-    Tderived operator^ (const Tderived& rhs) const {
-        Tderived result;
+    Tderived& operator| (const Tderived& rhs) {
         for (std::size_t i = 0; i < Tsize; ++i)
-            result.data()[i] = this->data()[i] ^ rhs.data()[i];
+            data()[i] |= rhs.data()[i];
+        return result;
+    }
+    
+    Tderived& operator^ (const Tderived& rhs) {
+        for (std::size_t i = 0; i < Tsize; ++i)
+            data()[i] ^= rhs.data()[i];
         return result;
     }
     
@@ -222,6 +257,12 @@ struct tvec<Ttype, Tsize, Tderived, integral_policy> : base_vec<Ttype, Tsize, Td
         return result;
     }
     
+    Tderived& operator<< (const Tderived& rhs) {
+        for (std::size_t i = 0; i < Tsize; ++i)
+            data()[i] <<= rhs.data()[i];
+        return result;
+    }
+    
     Tderived operator>> (const Tderived& rhs) const {
         Tderived result;
         for (std::size_t i = 0; i < Tsize; ++i)
@@ -229,10 +270,22 @@ struct tvec<Ttype, Tsize, Tderived, integral_policy> : base_vec<Ttype, Tsize, Td
         return result;
     }
     
+    Tderived& operator>> (const Tderived& rhs) {
+        for (std::size_t i = 0; i < Tsize; ++i)
+            data()[i] >>= rhs.data()[i];
+        return result;
+    }
+    
     Tderived operator% (const Tderived& rhs) const {
         Tderived result;
         for (std::size_t i = 0; i < Tsize; ++i)
             result.data()[i] = this->data()[i] % rhs.data()[i];
+        return result;
+    }
+    
+    Tderived& operator% (const Tderived& rhs) {
+        for (std::size_t i = 0; i < Tsize; ++i)
+            data()[i] %= rhs.data()[i];
         return result;
     }
     
@@ -268,7 +321,6 @@ struct tvec<Ttype, Tsize, Tderived, integral_policy> : base_vec<Ttype, Tsize, Td
             result.data()[i] = ~this->data()[i];
         return result;
     }
-
 };
 
 } // namespace detail

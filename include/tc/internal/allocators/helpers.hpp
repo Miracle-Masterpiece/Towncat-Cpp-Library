@@ -63,6 +63,21 @@ namespace tc
     constexpr T align_up(T size, T align) {
         return tca::align_up(size, align);
     }
+    
+    /**
+     * Rounds 'size' down to the nearest multiple of 'align'.
+     * 'align' must be a power of two.
+     * 
+     * @example
+     *      assert(tc::align_down(10, 4) == 8);
+     *      assert(tc::align_down(8,  4) == 8);
+     *      assert(tc::align_down(3,  4) == 0);
+     *      assert(tc::align_down(7,  1) == 7);
+     */
+    template<typename T>
+    constexpr T align_down(T size, T align) {
+        return size & ~(align - 1);
+    }
 
     /**
      * Computes the number of bytes needed to pad {@code p} up to the next
