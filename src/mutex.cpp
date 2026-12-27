@@ -6,11 +6,9 @@ namespace tc
 {
 
     mutex::mutex() {
-
     }
 
     mutex::~mutex() {
-        
     }
     
     void mutex::lock() {

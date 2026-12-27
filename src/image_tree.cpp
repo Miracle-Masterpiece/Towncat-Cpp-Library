@@ -68,7 +68,7 @@ namespace texturing
             throw_except<illegal_state_exception>("allocator must be != null");
         
         if (w < 0 || h < 0)
-            throw_except<illegal_argument_exception>("Width or height must be >= 0");
+            throw_except<illegal_argument_exception>("width or height must be >= 0");
 
         if (!is_leaf()){
 			node* n = m_left->put_image(w, h, imageID);

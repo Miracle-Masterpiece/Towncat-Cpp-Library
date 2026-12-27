@@ -64,7 +64,10 @@ namespace tc {
         for (std::size_t i = 0; i < len; ++i)
         {
             const image& img = images[i];
-            mem_size = std::max<std::size_t>(mem_size, (std::size_t) (img.get_width() * img.get_height() * img.get_channels()));
+            mem_size = std::max(
+                mem_size,
+                static_cast<std::size_t>(img.get_width() * img.get_height() * img.get_channels())
+            );
         }
         return mem_size;
     }
@@ -95,10 +98,18 @@ namespace tc {
 
     image image_packer::pack(int scale_factor, int out_image_channels) {
         JSTD_DEBUG_CODE (
-            if (scale_factor <= 0)           throw_except<illegal_argument_exception>("scale_factor %li is illegal", (long int) scale_factor);
-            if (m_allocator == nullptr)      throw_except<illegal_state_exception>("m_allocator must be != null");
+            if (scale_factor <= 0)
+            {
+                throw_except<illegal_argument_exception>("scale_factor %i is illegal", scale_factor);
+            }
+            if (m_allocator == nullptr)
+            {
+                throw_except<illegal_state_exception>("m_allocator must be != null");
+            }
             if (out_image_channels <= 0 || out_image_channels > 4)
-                throw_except<illegal_argument_exception>("out_image_channels %li is illegal", (long int) scale_factor);
+            {
+                throw_except<illegal_argument_exception>("out_image_channels %i is illegal", scale_factor);
+            }
         );
             
         if (!m_root) create_tree();

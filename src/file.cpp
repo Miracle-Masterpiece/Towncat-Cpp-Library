@@ -13,43 +13,251 @@
 
 namespace tc
 {
-
-    file::file() {
-        _path[0] = '\0';
+namespace file_util
+{
+    static bool is_sep(char ch) {
+        return (ch == '/') || (ch == '\\');
     }
 
-    file::file(const char* path, std::size_t path_length) {
-        path_length = path_length == npos() ? std::strlen(path) : path_length;
+    static bool is_letter(char ch) {
+        return
+            (ch >= 'a' && ch <= 'z')  ||
+            (ch >= 'A' && ch <= 'Z');
+    }
+
+    static std::size_t is_root(const tc::string& s) {
+        if (s.is_empty())
+        {
+            return 0;
+        }
+        std::size_t len = s.length();
         
-        const std::size_t BUF_SIZE  = sizeof(_path) - 1;
-        std::size_t result_size     = math::min(BUF_SIZE, path_length);
+        // for root /
+        if (len > 0)
+        {
+            if (is_sep(s[0]))
+            {
+                return 1;
+            }
+        }
         
-        std::memcpy(_path, path, result_size);
-        _path[result_size] = '\0';
+        // for root C:/
+        if (len >= 3)
+        {
+            if (is_letter(s[0]) && s[1] == ':' && is_sep(s[2]))
+            {
+                return 3;
+            }
+        }
         
-        filesystem::normalize_path(_path, result_size);
+        // for root C:
+        if (len >= 2)
+        {
+            if (is_letter(s[0]) && s[1] == ':')
+            {
+                return 2;
+            }
+        }
+        return 0;
+    }
+
+    bool last_dotdot(tc::string& s, std::size_t i) {
+        if (i == 0)
+        {
+            return false;
+        }
+        std::size_t seg_end = i;
+        std::size_t seg_len = 0;
+
+        while (i > 0 && !is_sep(s[i - 1])) --i;
+
+        seg_len = seg_end - i;
+
+        if (seg_len == 2)
+        {
+            return s.starts_with(i, "..");
+        }
+
+        return false;
+    }
+
+    tc::string& normalize(tc::string& s) {
+        
+        std::size_t len = s.length();
+
+        if (len == 0)
+        {
+            return s;
+        }
+
+        std::size_t rp = 0;
+        std::size_t wp = 0;
+        std::size_t seg_start = 0;
+        std::size_t seg_len   = 0;
+
+        std::size_t min_pos = 0;
+
+        // if root start 'C:'
+        if (len >= 2 && is_letter(s[0]) && s[1] == ':')
+        {
+            s[wp++] = s[0];
+            s[wp++] = ':'; 
+            rp = 2;
+            if (rp < len && is_sep(s[rp]))
+            {
+                s[wp++] = '/';
+                rp++;
+                while (rp < len && is_sep(s[rp])) ++rp;
+            }
+            min_pos = wp;
+        }
+
+        // if root start '/'
+        else if (is_sep(s[0]))
+        {
+            s[wp++] = '/';
+            while (rp < len && is_sep(s[rp])) ++rp;
+            min_pos = wp;
+        }
+
+        std::cout << "min pos: " << min_pos << "\n";
+
+        while (rp < len)
+        {
+            // skip all '/'
+            while (rp < len && is_sep(s[rp]) ) ++rp;
+
+            if (rp >= len)
+            {
+                break;
+            }
+
+            seg_start = rp;
+            
+            // идём, пока не встерится сепаратор. всё, что между - это названия каталога
+            while (rp < len && !is_sep(s[rp]) ) ++rp;
+            
+            // длина названия каталога
+            seg_len = rp - seg_start;
+            
+            // std::cout << s.sub_string(seg_start, rp).c_str() << "\n";
+
+            if (seg_len == 1)
+            {
+                // если точка - значит каталог текущий, пропускаем
+                if (s[seg_start] == '.')
+                {
+                    continue;
+                }
+            }
+
+            if (seg_len == 2)
+            {
+                if (s.starts_with(seg_start, ".."))
+                {
+                    // если указатель записи больше минимальной позиции, куда можно записывать и предыдущий сегмент не '..'
+                    if (wp > min_pos && !last_dotdot(s, wp))
+                    {
+                        std::size_t i = wp;
+                        // идём назад, пока не втретится сепаратор - начала предыдущего сегмента, который пропускается
+                        while (i > 0 && !is_sep(s[i - 1])) --i;
+                        wp =
+                            (i <= min_pos) ? min_pos : i - 1;
+                    }
+                    // если минимальная позиция равна нулю, значит нужно сохранить '..' поскольку нет контекста, куда идти назад
+                    else if (min_pos == 0)
+                    {
+                        if (wp > 0)
+                        {
+                            s[wp++] = '/';
+                        }
+                        s[wp++] = '.';
+                        s[wp++] = '.';
+                    }
+                    continue;
+                }
+            }
+
+            if (wp > min_pos && !is_sep(s[wp - 1]))
+            {
+                s[wp++] = '/';
+            }
+
+            for (std::size_t i = 0; i < seg_len; ++i)
+            {
+                s[wp++] = s[seg_start + i];
+            }
+
+        }
+
+        if (wp == 0)
+        {
+            s.set_length(1);
+            s[0] = '.';
+        }
+        else
+        {
+            s.set_length(wp);
+        }
+
+        return s;
+    }
+
+    tc::string normalized(const tc::string& path, tca::allocator* alloc) {
+        tc::string new_path(path.c_str(), alloc);
+        normalize(new_path);
+        return new_path;
+    }
+
+} //namespace file_util
+} //namespace tc
+
+namespace tc
+{
+
+    file::file(tca::allocator* alloc) :
+        m_path(alloc)
+    {
+    }
+
+    file::file(const char* path, tca::allocator* alloc) :
+        file(alloc)
+    {
+        std::size_t len
+            = std::strlen(path);
+        
+        m_path.set_length(len);
+        
+        std::memcpy(m_path.c_str(), path, len);
+    }
+
+    file::file(const tc::string& path, tca::allocator* alloc) :
+        file(path.c_str(), alloc)
+    {
     }
     
-    file::file(const file& f) {
-        std::memcpy(_path, f._path, sizeof(_path));
+    file::file(const file& f) :
+        m_path(f.m_path)    
+    {
     }
     
-    file::file(file&& f) {
-        std::memcpy(_path, f._path, sizeof(_path));
-      	f._path[0] = '\0';
+    file::file(file&& f) :
+        m_path(std::move(f.m_path))
+    {
     }
     
     file& file::operator= (const file& f) {
         if (&f != this)
-            std::memcpy(_path, f._path, sizeof(_path));
+        {
+            m_path = f.m_path;
+        }
         return *this;
     }
     
     file& file::operator= (file&& f) {
         if (&f != this)
         {
-            std::memcpy(_path, f._path, sizeof(_path));
-            f._path[0] = '\0';
+            m_path = std::move(f.m_path);
         }
         return *this;
     }
@@ -59,130 +267,125 @@ namespace tc
     }
     
     bool file::is_file() const {
-        if (_path[0] == '\0')
+        if (m_path.is_empty())
             return false;
-        return filesystem::is_file(_path);
+        return filesystem::is_file(m_path.c_str());
     }
 
     bool file::exists() const {
-        if (_path[0] == '\0')
+        if (m_path.is_empty())
             return filesystem::exists(".");
-        return filesystem::exists(_path);
+        return filesystem::exists(m_path.c_str());
     }
 
     bool file::is_dir() const {
-        if (_path[0] == '\0')
+        if (m_path.is_empty())
             return filesystem::is_dir(".");
-        return filesystem::is_dir(_path);
+        return filesystem::is_dir(m_path.c_str());
     }
 
     bool file::mkdir() {
-        if (_path[0] == '\0')
+        if (m_path.is_empty())
             return true;
-        return filesystem::mkdir(_path);
+        return filesystem::mkdir(m_path.c_str());
     }
 
     bool file::mkdirs() {
-        if (_path[0] == '\0')
+        if (m_path.is_empty())
             return true;
-        return filesystem::mkdirs(_path);
+        return filesystem::mkdirs(m_path.c_str());
     }
 
     std::uintmax_t file::length() const {
-        return filesystem::length(_path);
+        return filesystem::length(m_path.c_str());
     }
 
     timepoint file::last_modified() const {
-        return filesystem::last_modified(_path);
+        return filesystem::last_modified(m_path.c_str());
     }
 
     bool file::set_last_modified(uint64_t ms) {
-        return filesystem::set_last_modified(_path, ms);   
+        return filesystem::set_last_modified(m_path.c_str(), ms);   
     }
 
     bool file::is_absolute_path() const {
-        return filesystem::is_absolute(_path);
+        return filesystem::is_absolute(m_path.c_str());
     }
 
     bool file::create_new_file() {
-        return filesystem::create_new_file(_path);
+        return filesystem::create_new_file(m_path.c_str());
     }
 
     bool file::remove() {
-        return filesystem::remove(_path);
+        return filesystem::remove(m_path.c_str());
     }
 
     bool file::rename_to(const char* new_name) {
-        return filesystem::rename_to(_path, new_name);
+        return filesystem::rename_to(m_path.c_str(), new_name);
     }
 
     bool file::can_execute() const {
-        return filesystem::can_execute(_path);
+        return filesystem::can_execute(m_path.c_str());
     }
 
     bool file::can_read() const {
-        return filesystem::can_read(_path);
+        return filesystem::can_read(m_path.c_str());
     }
 
     bool file::can_write() const {
-        return filesystem::can_write(_path);
+        return filesystem::can_write(m_path.c_str());
     }
 
     bool file::set_executable(bool on_off) {
-        return filesystem::set_executable(_path, on_off);
+        return filesystem::set_executable(m_path.c_str(), on_off);
     }
 
     bool file::set_readable(bool on_off) {
-        return filesystem::set_readable(_path, on_off);
+        return filesystem::set_readable(m_path.c_str(), on_off);
     }
 
     bool file::set_writable(bool on_off) {
-        return filesystem::set_writable(_path, on_off);
+        return filesystem::set_writable(m_path.c_str(), on_off);
     }
 
     const char* file::c_str() const {
-        return _path;
+        return m_path.c_str();
     }
 
     tc::string file::get_name(tca::allocator* alloc) const {
-        tc::string str_path(alloc);
-     
-        // Временный буфер для нормализованного пути.
-        char path[sizeof(_path)];
-        std::memcpy(path, _path, sizeof(path));
-        filesystem::normalize_path(path);
+        std::size_t i = m_path.length();
 
-        // Поиск индекса, откуда начинается название файла
-        const std::size_t len = std::strlen(path);
-        std::size_t idx = 0;
-        for (std::size_t i = len; i > 0; ) {
+        std::size_t start_idx = 0;
+        while (i > 0)
+        {
             --i;
-            if (filesystem::is_separator(path[i]))
+            if (filesystem::is_separator(m_path[i]))
             {
-                idx = i + 1;
-                break;    
+                start_idx = i + 1;
+                break;
             }
         }
 
-        assert(len >= idx);
-        str_path.append(path + idx, len - idx);
-
-        return tc::string(std::move(str_path));
+        return m_path.sub_string(start_idx, m_path.length(), alloc);
     }
 
-    array<file> file::list_files(const file_filter& filter, tca::allocator* allocator) const {
+    file file::normalized() const {
+        tc::file tmp = *this;
+        file_util::normalize(tmp.m_path);
+        return tmp;
+    }
 
-        const char* path = _path[0] != '\0' ? _path : ".";
+    array<file> file::list_files(const file_filter& filter, tca::allocator* alloc) const {
+        const char* path = !m_path.is_empty() ? m_path.c_str() : ".";
 
         std::size_t count_files = filesystem::count_files_in_directory(path, filter);
         
-        array<file> files(count_files, allocator);
+        array<file> files(count_files, alloc);
 
         directory_iterator begin(path);
         directory_iterator end;
 
         std::size_t i = 0;
-        char path_buf[filesystem::MAX_LENGTH_PATH];
         while (begin != end) {
             
             directory_entry entry   = *begin;
@@ -190,11 +393,7 @@ namespace tc
             
             if (filter.apply(entry.get_name(), path_length))
             {
-                if (_path[0] != '\0')
-                    std::snprintf(path_buf, sizeof(path_buf), "%s/%s", path, entry.get_name());
-                else
-                    std::snprintf(path_buf, sizeof(path_buf), "%s", entry.get_name());
-                files[i++]  = file(path_buf);
+                files[i++] = file(entry.get_name(), alloc);
             }
             
             ++begin;
@@ -203,67 +402,56 @@ namespace tc
         return array<file>(std::move(files));
     }
 
-    /*static*/ file file::runtime_path() {
+    /*static*/ file file::runtime_path(tca::allocator* alloc) {
         char buf[filesystem::MAX_LENGTH_PATH];
-        std::size_t sz = filesystem::runtime_path(buf, sizeof(buf));
-        return file(buf, sz);
+        filesystem::runtime_path(buf, sizeof(buf));
+        return file(buf, alloc);
     }
 
-    /*static*/ file file::make(const char* format, ...) {
-        va_list args;
-        char buf[filesystem::MAX_LENGTH_PATH];
-        
-        va_start(args, format);
-        std::vsnprintf(buf, sizeof(buf), format, args);
-        va_end(args);
-        
-        return file(buf);
+    /*static*/ char file::path_separator() {
+    #ifdef JSTD_OS_WINDOWS
+        return '\\';
+    #else
+        return '/';
+    #endif
     }
 
-    /*static*/ file file::make_absolute(const char* format, ...) {
-        char rt_path[filesystem::MAX_LENGTH_PATH];
-        std::size_t len = filesystem::runtime_path(rt_path, sizeof(rt_path));
-        
-        if (len + 1 > (int) sizeof(rt_path))
-            throw_except<illegal_state_exception>("buffer is small!");
-        
-        rt_path[len++] = filesystem::FILE_SEPARATOR;
-        
-        assert(sizeof(rt_path) >= len);
-        std::size_t free_space = sizeof(rt_path) - len;
-        
+    file file::get_parent(tca::allocator* alloc) const {
+        file tmp(alloc);
+        tmp.m_path = file_util::normalized(m_path, alloc);
+
+        tc::string& path    = tmp.m_path;
+        std::size_t len     = path.length();
+        std::size_t i       = len;
+        std::size_t min_i   = file_util::is_root(path);
+
+        // std::cout << "root size: " << min_i << "\n";
+
+        if (len == 1 && path[0] == '.')
         {
-            va_list args;
-            va_start(args, format);
-            std::vsnprintf(rt_path + len, free_space, format, args);
-            va_end(args);
+            path = string("..", alloc);
+            return tmp;
         }
-        
-        return file(rt_path);
-    }
 
-    file file::get_parent() const {
-        char parent_path_buf[filesystem::MAX_LENGTH_PATH];
-        filesystem::get_parent(_path, parent_path_buf, sizeof(parent_path_buf));
-        return file(parent_path_buf);
+        while (i > min_i && !file_util::is_sep(path[i - 1])) --i;
+        if (i > 0)
+        {
+            --i;
+            path.set_length(i < min_i ? min_i : i);
+        }
+        else
+        {
+            path = string(".", alloc);
+        }
+
+        return tmp;
     }
 
     std::size_t file::hashcode() const {
-        return objects::hashcode(_path, _path + std::strlen(_path), hash_for<char>());
-    }
-
-    file file::plus(const file& f) const {
-        char buf[io::constants::MAX_LENGTH_PATH];
-        std::snprintf(buf, sizeof(buf), "%s/%s", _path, f._path);
-        return file(buf);
+        return m_path.hashcode();
     }
 
     bool file::equals(const file& f) const {
-        const char* p1 = _path;
-        const char* p2 = f._path;
-        while (*p1 && *p2)
-            if (*(p1++) != *(p2++))
-                return false;
-        return true;
+        return m_path.equals(f.m_path);
     }
 }

@@ -7,18 +7,17 @@ namespace bsd_socket
 {
 
     /**
-     * Возвращает строковое описание ошибки связанную с сокетом.
-     * 
-     * Linux:
-     *  Используется просто strerror(erro) для описания последней ошибки.
-     * 
-     * Windows
-     *  Используется WSAGetLastError() для описания последней ошибки.
-     * 
-     * @internal
-     *  Реализация находится в файле bsd_socket.cpp
-     * 
-     */
+    * Returns a string description of an error associated with a socket. 
+    *
+    * Linux:
+    *   Uses 'strerror(errno)' to describe the most recent error. 
+    *
+    * Windows:
+    *   Uses 'WSAGetLastError()' to describe the most recent error. 
+    *
+    * @internal
+    *   The implementation is located in the file 'bsd_socket.cpp'.
+    */
     const char* socket_error_string();
 
 }

@@ -19,6 +19,6 @@ bin/WINDOWS/src/io_helpers.o: src/io_helpers.cpp \
   include/tc/internal/cpp/lang/traits/pointer_traits.hpp \
   include/tc/internal/cpp/lang/numbers.hpp \
   include/tc/internal/cpp/lang/math/math.hpp \
-  include/tc/internal/cpp/lang/utils/limits.hpp \
   include/tc/internal/cpp/lang/common.hpp \
+  include/tc/internal/cpp/lang/utils/limits.hpp \
   include/tc/internal/cpp/lang/math.hpp

@@ -11,6 +11,7 @@ bin/WINDOWS/src/properties.o: src/properties.cpp \
   include/tc/internal/cpp/lang/utils/utils.hpp \
   include/tc/internal/cpp/lang/numbers.hpp \
   include/tc/internal/cpp/lang/math/math.hpp \
+  include/tc/internal/cpp/lang/common.hpp \
   include/tc/internal/cpp/lang/system.hpp \
   include/tc/internal/cpp/lang/types.hpp \
   include/tc/internal/allocators/allocator.hpp \
@@ -18,7 +19,6 @@ bin/WINDOWS/src/properties.o: src/properties.cpp \
   include/tc/internal/cpp/lang/traits/cv_traits.hpp \
   include/tc/internal/cpp/lang/utils/arrays.hpp \
   include/tc/internal/cpp/lang/utils/comparator.hpp \
-  include/tc/internal/cpp/lang/common.hpp \
   include/tc/internal/cpp/lang/utils/objects.hpp \
   include/tc/internal/cpp/lang/utils/hash.hpp \
   include/tc/internal/cpp/lang/traits/pointer_traits.hpp \

@@ -22,7 +22,7 @@ namespace utf8
 
     template<typename U8>
     bool is_header(const U8& ch) {
-        unsigned char chr = (unsigned char) (ch & 0xFF);
+        unsigned char chr = static_cast<unsigned char>(ch & 0xFF);
         if ( chr < 0x7f)          return true;
         if ((chr & 0xE0) == 0xC0) return true;
         if ((chr & 0xF0) == 0xE0) return true;
@@ -32,14 +32,14 @@ namespace utf8
 
     template<typename U8>
     std::size_t symbol_size(const U8& header) {
-        unsigned char chr = (unsigned char) (header & 0xFF);
+        unsigned char chr = static_cast<unsigned char>(header & 0xFF);
 
         if ((chr & 0x80) == 0)       return 1;
         if ((chr & 0xE0) == 0xC0)    return 2;
         if ((chr & 0xF0) == 0xE0)    return 3;
         if ((chr & 0xF8) == 0xF0)    return 4;
         
-        throw make_except<utf_format_exception>("Character %x is not header!", (unsigned int) chr);
+        throw make_except<utf_format_exception>("character %x is not header!", static_cast<unsigned>(chr));
     }
 
     template<typename U8>
@@ -48,46 +48,46 @@ namespace utf8
         
         if (char_size == 1) 
         {
-            return (unsigned char) *str;
+            return static_cast<unsigned char>(*str);
         }
         
         if (char_size == 2)
         {
-            utfpoint ch1 = (unsigned char) str[0] & 0x1F;
-            utfpoint ch2 = (unsigned char) str[1] & 0x3F;
+            utfpoint ch1 = static_cast<unsigned char>(str[0] & 0x1F);
+            utfpoint ch2 = static_cast<unsigned char>(str[1] & 0x3F);
             return ch2 | (ch1 << 6);
         }
         
         if (char_size == 3)
         {
-            utfpoint ch1 = (unsigned char) str[0] & 0xF;
-            utfpoint ch2 = (unsigned char) str[1] & 0x3F;
-            utfpoint ch3 = (unsigned char) str[2] & 0x3F;
+            utfpoint ch1 = static_cast<unsigned char>(str[0] & 0xF);
+            utfpoint ch2 = static_cast<unsigned char>(str[1] & 0x3F);
+            utfpoint ch3 = static_cast<unsigned char>(str[2] & 0x3F);
             return ch3 | (ch2 << 6) | (ch1 << 12);
         }
         
         if (char_size == 4)
         {
-            utfpoint ch1 = (unsigned char) str[0] & 0x7;
-            utfpoint ch2 = (unsigned char) str[1] & 0x3F;
-            utfpoint ch3 = (unsigned char) str[2] & 0x3F;
-            utfpoint ch4 = (unsigned char) str[3] & 0x3F;
+            utfpoint ch1 = static_cast<unsigned char>(str[0] & 0x7);
+            utfpoint ch2 = static_cast<unsigned char>(str[1] & 0x3F);
+            utfpoint ch3 = static_cast<unsigned char>(str[2] & 0x3F);
+            utfpoint ch4 = static_cast<unsigned char>(str[3] & 0x3F);
             return ch4 | (ch3 << 6) | (ch2 << 12) | (ch1 << 18);
         }
         
-        throw make_except<utf_format_exception>("Character %x is not header!", (unsigned int) *str);
+        throw make_except<utf_format_exception>("character %x is not header!", static_cast<unsigned>(*str));
     }
 
     template<typename U8>
     std::size_t codepoint_to_chars(U8 buf[], utfpoint codepoint) {
         if (codepoint < 0x7f){
-            buf[0] = (U8) (codepoint & 0xff);
+            buf[0] = static_cast<U8>(codepoint & 0xff);
             return 1;
         }
         if (codepoint >= 0x80      && codepoint < 0x7ff)
         {
-            U8 b1 = (U8) (((codepoint >> 6) & 0x1F) | 0xC0);
-            U8 b2 = (U8) (((codepoint >> 0) & 0x3F) | 0x80);
+            U8 b1 = static_cast<U8>(((codepoint >> 6) & 0x1F) | 0xC0);
+            U8 b2 = static_cast<U8>(((codepoint >> 0) & 0x3F) | 0x80);
             buf[0] = b1;
             buf[1] = b2;
             return 2;
@@ -95,9 +95,9 @@ namespace utf8
         
         if (codepoint >= 0x800     && codepoint < 0xffff)
         {
-            U8 b1 = (U8) (((codepoint >> 12) & 0xF)  | 0xE0);
-            U8 b2 = (U8) (((codepoint >> 6)  & 0x3F) | 0x80);
-            U8 b3 = (U8) (((codepoint >> 0)  & 0x3F) | 0x80);
+            U8 b1 = static_cast<U8>(((codepoint >> 12) & 0xF)  | 0xE0);
+            U8 b2 = static_cast<U8>(((codepoint >> 6)  & 0x3F) | 0x80);
+            U8 b3 = static_cast<U8>(((codepoint >> 0)  & 0x3F) | 0x80);
             buf[0] = b1;
             buf[1] = b2;
             buf[2] = b3;
@@ -106,10 +106,10 @@ namespace utf8
         
         if (codepoint >= 0x10000   && codepoint < 0x10ffff)
         {
-            U8 b1 = (U8) (((codepoint >> 18)  & 0x7)  | 0xF0);
-            U8 b2 = (U8) (((codepoint >> 12)  & 0x3F) | 0x80);
-            U8 b3 = (U8) (((codepoint >> 6)   & 0x3F) | 0x80);
-            U8 b4 = (U8) (((codepoint >> 0)   & 0x3F) | 0x80);
+            U8 b1 = static_cast<U8>(((codepoint >> 18)  & 0x7)  | 0xF0);
+            U8 b2 = static_cast<U8>(((codepoint >> 12)  & 0x3F) | 0x80);
+            U8 b3 = static_cast<U8>(((codepoint >> 6)   & 0x3F) | 0x80);
+            U8 b4 = static_cast<U8>(((codepoint >> 0)   & 0x3F) | 0x80);
             buf[0] = b1;
             buf[1] = b2;
             buf[2] = b3;
@@ -117,7 +117,7 @@ namespace utf8
             return 4;
         }
         
-        throw make_except<utf_format_exception>("Invalid %lu codepoint", (unsigned long) codepoint);
+        throw make_except<utf_format_exception>("invalid %lu codepoint", static_cast<unsigned long>(codepoint));
     }
 
     template<typename U8>
@@ -187,24 +187,24 @@ namespace utf16
             U16 ch2 = utils::read_with_order<U16>(str + 1, str_byteorder);
             if (is_low_surrogate(ch2))
             {
-                utfpoint c1 = (utfpoint) (ch1 - 0xD800);
-                utfpoint c2 = (utfpoint) (ch2 - 0xDC00);
+                utfpoint c1 = static_cast<utfpoint>(ch1 - 0xD800);
+                utfpoint c2 = static_cast<utfpoint>(ch2 - 0xDC00);
                 return ((c1 << 10) | (c2 << 0)) + 0x10000;
             }   
         }
 
-        return (utfpoint) ch1;
+        return static_cast<utfpoint>(ch1);
     }
 
     template<typename U16>
     std::size_t codepoint_to_chars(U16 buf[], utfpoint cp, byte_order out_str_order) {
         if (cp < 0x10000) {
-            utils::write_with_order<U16>(buf, (U16) cp, out_str_order);
+            utils::write_with_order<U16>(buf, static_cast<U16>(cp), out_str_order);
             return 1;
         } else {
             cp -= 0x10000;
-            U16 c1 = (U16) (((cp >> 10) & 0x3ff) + 0xD800);
-            U16 c2 = (U16) (((cp >>  0) & 0x3ff) + 0xDC00);
+            U16 c1 = static_cast<U16>(((cp >> 10) & 0x3ff) + 0xD800);
+            U16 c2 = static_cast<U16>(((cp >>  0) & 0x3ff) + 0xDC00);
             utils::write_with_order<U16>(buf + 0, c1, out_str_order);
             utils::write_with_order<U16>(buf + 1, c2, out_str_order);
             return 2;
@@ -277,8 +277,8 @@ namespace utf32
 
         utfpoint operator* () const {
             check_index(off, len);
-            const U32 MASK = ~((U32) 0);
-            return ((utfpoint) utils::read_with_order<U32>(seq + off, order)) & MASK;
+            const U32 MASK = static_cast<U32>(0xFFFFFFFFUL);
+            return static_cast<utfpoint>(utils::read_with_order<U32>(seq + off, order) & MASK);
         }
 
         iterator& operator++() {
@@ -455,7 +455,7 @@ namespace utf32
         utf8::iterator<U8> begin = u8_begin(u8);
         utf8::iterator<U8> end   = u8_end(u8);
 
-        const U32 MASK = ~((U32) 0);
+        const U32 MASK = static_cast<U32>(0xFFFFFFFFUL);
 
         while (begin != end)
         {
@@ -475,7 +475,7 @@ namespace utf32
         utf32::iterator<U32> begin = u32_begin  (u32, u32_byteorder);
         utf32::iterator<U32> end   = u32_end    (u32, u32_byteorder);
 
-        const U32 MASK = ~((U32) 0);
+        const U32 MASK = static_cast<U32>(0xFFFFFFFFUL);
 
         U8 u8_buf[4];
         while (begin != end)

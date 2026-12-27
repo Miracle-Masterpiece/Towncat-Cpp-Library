@@ -25,10 +25,19 @@ namespace tc {
     }
 
     image::image(int width, int height, int channels, tca::allocator* allocator) : image(allocator) {
-        unsigned char* pixels = reinterpret_cast<unsigned char*>(allocator->allocate_align((width * height * channels), alignof(unsigned char)));
+        std::size_t w = static_cast<std::size_t>(width);
+        std::size_t h = static_cast<std::size_t>(height);
+        std::size_t c = static_cast<std::size_t>(channels);
+        
+        unsigned char* pixels = static_cast<unsigned char*>(
+            allocator->allocate_align(w * h * c, alignof(unsigned char))
+        );
+        
         if (!pixels)
             throw_except<out_of_memory_error>("out of memory");
-        std::memset(pixels, 0, (width * height * channels));
+        
+        std::memset(pixels, 0, (w * h * c));
+        
         m_pixels    = pixels;
         m_width     = width;
         m_height    = height;
@@ -45,12 +54,17 @@ namespace tc {
     image::image(const image& img) : image(img.m_allocator) {
         if (img.m_pixels)
         {
-            std::size_t len = static_cast<std::size_t>(img.m_width * img.m_height * img.m_channels);
+            std::size_t w = static_cast<std::size_t>(img.m_width);
+            std::size_t h = static_cast<std::size_t>(img.m_height);
+            std::size_t c = static_cast<std::size_t>(img.m_channels);
             
-            unsigned char* pixels = (unsigned char*) m_allocator->allocate_align(len, alignof(char));
+            unsigned char* pixels = static_cast<unsigned char*>(
+                m_allocator->allocate_align(w * h * c, alignof(char))
+            );
+            
             if (!pixels)
                 throw_except<out_of_memory_error>("out of memory");
-            std::memcpy(pixels, img.m_pixels, len);
+            std::memcpy(pixels, img.m_pixels, w * h * c);
             
             m_pixels    = pixels;
             m_width     = img.m_width;
@@ -65,11 +79,18 @@ namespace tc {
             
             if (img.m_pixels)
             {
-                std::size_t len = static_cast<std::size_t>(img.m_width * img.m_height * img.m_channels);
-                pixels = (unsigned char*) m_allocator->allocate_align(len, alignof(char));
+                std::size_t w = static_cast<std::size_t>(img.m_width);
+                std::size_t h = static_cast<std::size_t>(img.m_height);
+                std::size_t c = static_cast<std::size_t>(img.m_channels);
+                
+                pixels = static_cast<unsigned char*>(
+                    m_allocator->allocate_align(w * h * c, alignof(char))
+                );
+                
                 if (!pixels)
                     throw_except<out_of_memory_error>("out of memory");
-                std::memcpy(pixels, img.m_pixels, len);
+                
+                std::memcpy(pixels, img.m_pixels, w * h * c);
             }
 
             if (m_pixels)
@@ -168,7 +189,7 @@ namespace tc {
      */
     void image::set_pixel(int x, int y, const pixel& p) {
         JSTD_DEBUG_CODE(
-            if (x < 0 || x >= m_width) throw_except<index_out_of_bound_exception>("x %i >= width %i", x, m_width);
+            if (x < 0 || x >= m_width)  throw_except<index_out_of_bound_exception>("x %i >= width %i", x, m_width);
             if (y < 0 || y >= m_height) throw_except<index_out_of_bound_exception>("y %i >= width %i", y, m_height);
         );
         int idx = (x + y * m_width) * m_channels;

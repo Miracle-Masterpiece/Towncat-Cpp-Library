@@ -19,20 +19,20 @@ namespace tc
     }
 
     date::date(int day, int month, int year, int second, int minute, int hour) {
-        std::memset(&_localTime, 0, sizeof(_localTime));
+        std::memset(&m_localTime, 0, sizeof(m_localTime));
          
         day     = (day     == 0) ? 1       : day;
         month   = (month   == 0) ? 1       : month;
         year    = (year    == 0) ? 1900    : year;
-        _localTime.tm_year    = year - 1900;
-        _localTime.tm_mon     = month - 1;
-        _localTime.tm_mday    = day;
-        _localTime.tm_sec     = second;
-        _localTime.tm_min     = minute;
-        _localTime.tm_hour    = hour;
-        _localTime.tm_isdst   = -1;
+        m_localTime.tm_year    = year - 1900;
+        m_localTime.tm_mon     = month - 1;
+        m_localTime.tm_mday    = day;
+        m_localTime.tm_sec     = second;
+        m_localTime.tm_min     = minute;
+        m_localTime.tm_hour    = hour;
+        m_localTime.tm_isdst   = -1;
 
-        _time = mktime(&_localTime);
+        m_time = mktime(&m_localTime);
     }
 
     date::date(std::time_t date){
@@ -41,7 +41,7 @@ namespace tc
 
     tc::string date::to_string(tca::allocator* alloc) const {
         char buf[128];    
-        strftime(buf, sizeof(buf), "%d.%m.%Y %H:%M:%S", &_localTime);
+        strftime(buf, sizeof(buf), "%d.%m.%Y %H:%M:%S", &m_localTime);
         return tc::string(buf, alloc);
     }
 
@@ -60,16 +60,16 @@ namespace tc
     }
 
     bool date::equals(const date& date) const {
-        return _time == date._time;
+        return m_time == date.m_time;
     }
 
     std::size_t date::hashcode() const {
-        return (std::size_t) _time;
+        return static_cast<std::size_t>(m_time);
     }
     
     int date::compare_to(const date& date) const {
-        if (_time < date._time) return -1;
-        if (_time > date._time) return  1;
+        if (m_time < date.m_time) return -1;
+        if (m_time > date.m_time) return  1;
         return 0;
     }
 
@@ -98,41 +98,41 @@ namespace tc
     }
 
     void date::set_time(std::time_t date) {
-        _time            = date;
-        if (!get_local_time(&_time, &_localTime))
+        m_time            = date;
+        if (!get_local_time(&m_time, &m_localTime))
             throw_except<runtime_exception>(std::strerror(errno));
     }
 
     std::time_t date::get_time() const {
-        return _time;
+        return m_time;
     }
 
     int date::get_day() const {
-        return _localTime.tm_mday;
+        return m_localTime.tm_mday;
     }
 
     int date::get_month() const {
-        return _localTime.tm_mon + 1;
+        return m_localTime.tm_mon + 1;
     }
 
     int date::get_year() const {
-        return _localTime.tm_year + 1900;
+        return m_localTime.tm_year + 1900;
     }
     
     int date::get_hour() const {
-        return _localTime.tm_hour;
+        return m_localTime.tm_hour;
     }
     
     int date::get_minute() const {
-        return _localTime.tm_min;
+        return m_localTime.tm_min;
     }
     
     int date::get_second() const {
-        return _localTime.tm_sec;
+        return m_localTime.tm_sec;
     }
 
     int date::get_week() const {
-        return _localTime.tm_wday;
+        return m_localTime.tm_wday;
     }
 
 }// namespace jstd

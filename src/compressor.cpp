@@ -32,6 +32,7 @@
     void compressor::set_input(const char* data, std::size_t len) {
         input       = data;
         input_size  = len;
+        finished    = false;
     }
     
     bool compressor::is_finished() const {

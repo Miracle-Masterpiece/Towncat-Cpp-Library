@@ -28,7 +28,7 @@ public:
     /**
      * Константа, обозначающая отсутствие изображения.
      */
-    static const std::size_t NULL_ID = ~((std::size_t) 0);
+    static const std::size_t NULL_ID = static_cast<std::size_t>(~0);
 private:
     
     // Аллокатор, используемый для управления памятью узлов.

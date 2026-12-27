@@ -17,8 +17,8 @@ bin/WINDOWS/src/wav_data.o: src/wav_data.cpp \
   include/tc/internal/cpp/lang/exceptions.hpp \
   include/tc/internal/cpp/lang/stacktrace/stacktrace.hpp \
   include/tc/internal/cpp/lang/utils/cond_compile.hpp \
-  include/tc/internal/cpp/lang/utils/limits.hpp \
   include/tc/internal/cpp/lang/common.hpp \
+  include/tc/internal/cpp/lang/utils/limits.hpp \
   include/tc/internal/cpp/lang/math.hpp \
   include/tc/internal/cpp/lang/io/bytebuf.hpp \
   include/tc/internal/cpp/lang/io/basebuf.hpp \
@@ -35,4 +35,4 @@ bin/WINDOWS/src/wav_data.o: src/wav_data.cpp \
   include/tc/internal/cpp/lang/io/file.hpp \
   include/tc/internal/cpp/lang/array.hpp \
   include/tc/internal/cpp/lang/io/file_filter.hpp \
-  include/tc/internal/cpp/lang/io/constants.hpp
+  include/tc/internal/cpp/lang/io/constants.hpp include/tc/string.hpp

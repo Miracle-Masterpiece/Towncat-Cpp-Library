@@ -5,7 +5,7 @@ namespace tc
 {
 
     unsigned long long random::random_seed() {
-        return (unsigned long long) (system::current_time_millis() & 0xffff);
+        return static_cast<unsigned long long>(system::current_time_millis() & 0xffffU);
     }
     
     unsigned long long random::next() {
@@ -47,19 +47,19 @@ namespace tc
     template<>
     float random::next() {
         unsigned long long v = next();
-        return (float) math::abs(v) / (float) num_limits<unsigned long long>::max();
+        return static_cast<float>(math::abs(v)) / static_cast<float>(num_limits<unsigned long long>::max());
     }
 
     template<>
     double random::next() {
         unsigned long long v = next();
-        return (double) math::abs(v) / (double) num_limits<unsigned long long>::max();
+        return static_cast<double>(math::abs(v)) / static_cast<double>(num_limits<unsigned long long>::max());
     }
 
     template<>
     long double random::next() {
         unsigned long long v = next();
-        return (long double) math::abs(v) / (long double) num_limits<unsigned long long>::max();
+        return static_cast<long double>(math::abs(v)) / static_cast<long double>(num_limits<unsigned long long>::max());
     }
 
     template<>

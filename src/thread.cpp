@@ -21,7 +21,7 @@ namespace tc {
     }
     
     std::size_t thread::state::hashcode() const {
-        return (std::size_t) m_state;
+        return static_cast<std::size_t>(m_state);
     }
     
     bool thread::state::equals(const state& other) const {
@@ -45,7 +45,7 @@ namespace tc {
      */
     void new_thread_start_func(thread* _this);
 
-    /*static */ std::size_t thread::total_threads = 0;
+    /*static */ unsigned long long thread::total_threads = 0;
 
     /*static */ std::mutex thread::global_lock;
 
@@ -64,7 +64,7 @@ namespace tc {
         if (thread_name != nullptr)
             set_name(thread_name);
         else
-            std::snprintf(m_name, sizeof(m_name), "Thread-%llu", (unsigned long long ) m_thread_id);
+            std::snprintf(m_name, sizeof(m_name), "tc::thread-%llu", m_thread_id);
     }
     
     thread::thread(thread&& t) : m_thread(), m_runnable(nullptr), m_thread_id(0), m_state(state::NEW) {
@@ -74,7 +74,7 @@ namespace tc {
     thread& thread::operator= (thread&& t) {
         if (&t != this) {
             if (joinable())
-                throw_except<illegal_state_exception>("Move assignment is invalid! Target thread must not be joinable");
+                throw_except<illegal_state_exception>("move assignment is invalid! target thread must not be joinable");
             
             m_thread    = std::move(t.m_thread);
             m_thread_id = t.m_thread_id;
@@ -98,18 +98,17 @@ namespace tc {
  #if defined(JSTD_ENABLE_CALLTRACE)
             static tc::mutex mutex;
             mutex.lock();
-                system::tsprintf("Exception in thread\"%s\"\n", _this->get_name());
+                system::tsprintf("exception in thread\"%s\"\n", _this->get_name());
                 e1.print_stack_trace();
             mutex.unlock();
 #else
-            system::tsprintf("Exception in thread \"%s\": %s\n", _this->get_name(), e1.cause());
+            system::tsprintf("exception in thread \"%s\": %s\n", _this->get_name(), e1.cause());
 #endif
         } catch (const std::exception& e2) {
-            system::tsprintf("Exception in thread \"%s\": %s\n", _this->get_name(), e2.what());
+            system::tsprintf("exception in thread \"%s\": %s\n", _this->get_name(), e2.what());
         }
         
         _this->m_state = thread::state::TERMINATED;
-        
     }
 
     void thread::run() {

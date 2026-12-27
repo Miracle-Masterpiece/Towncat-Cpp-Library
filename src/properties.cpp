@@ -94,7 +94,7 @@ namespace tc {
                     state = state::VALUE;
                     continue;
                 }
-                key.append((char) reader);
+                key.append( static_cast<char>(reader) );
             }
             else if (state == state::VALUE)
             {
@@ -104,7 +104,7 @@ namespace tc {
                     state = state::KEY;
                     continue;
                 }
-                val.append((char) reader);
+                val.append( static_cast<char>(reader) );
             }
             else if (state == state::COMMENT)
             {

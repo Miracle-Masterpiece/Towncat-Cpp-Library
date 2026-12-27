@@ -22,9 +22,14 @@ namespace tc
             if (!stream)      throw_except<null_pointer_exception>("stream is null");
             if (!allocator)   throw_except<null_pointer_exception>("allocator is null");
         )
-        char* data  = (char*) allocator->allocate_align(buf_size, alignof(char));
+        
+        char* data  = static_cast<char*>(
+            allocator->allocate_align(buf_size, alignof(char))
+        );
+
         if (!data)
             throw_except<out_of_memory_error>("out of memory");
+        
         m_allocator  = allocator;
         m_buffer     = data;
         m_capacity   = buf_size;

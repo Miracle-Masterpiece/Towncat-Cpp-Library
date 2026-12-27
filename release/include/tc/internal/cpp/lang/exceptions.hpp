@@ -191,12 +191,20 @@ MAKE_EXCEPT_CLASS__(socket_timeout_exception,            socket_exception)
             if (is_unsigned<T>::value)
             {
                 if (idx >= len)
-                    throw_except<index_out_of_bound_exception>("Index %zu out of bound for length %zu!", (std::size_t) idx, (std::size_t) len);
+                    throw_except<index_out_of_bound_exception>(
+                        "Index %zu out of bound for length %zu!",
+                        static_cast<std::size_t>(idx),
+                        static_cast<std::size_t>(len)
+                    );
             }
             else
             {
                 if (idx < 0 || idx >= len)
-                    throw_except<index_out_of_bound_exception>("Index %d out of bound for length %d!", (std::ptrdiff_t) idx, (std::ptrdiff_t) len);
+                    throw_except<index_out_of_bound_exception>(
+                        "Index %d out of bound for length %d!",
+                        static_cast<std::ptrdiff_t>(idx),
+                        static_cast<std::ptrdiff_t>(len)
+                    );
             }
         );
     }

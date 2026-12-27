@@ -13,10 +13,10 @@ bin/WINDOWS/src/rafstream.o: src/rafstream.cpp \
   include/tc/internal/cpp/lang/exceptions.hpp \
   include/tc/internal/cpp/lang/stacktrace/stacktrace.hpp \
   include/tc/internal/cpp/lang/utils/cond_compile.hpp \
+  include/tc/internal/cpp/lang/common.hpp \
   include/tc/internal/cpp/lang/utils/limits.hpp \
   include/tc/internal/allocators/allocator.hpp \
   include/tc/internal/allocators/base_allocator.hpp \
-  include/tc/internal/cpp/lang/common.hpp \
   include/tc/internal/cpp/lang/math.hpp \
   include/tc/internal/cpp/lang/errors.hpp \
   include/tc/internal/cpp/lang/io/file.hpp \
@@ -26,7 +26,7 @@ bin/WINDOWS/src/rafstream.o: src/rafstream.cpp \
   include/tc/internal/cpp/lang/types.hpp \
   include/tc/internal/cpp/lang/utils/arrays.hpp \
   include/tc/internal/cpp/lang/io/file_filter.hpp \
-  include/tc/internal/cpp/lang/io/constants.hpp \
+  include/tc/internal/cpp/lang/io/constants.hpp include/tc/string.hpp \
   include/tc/internal/cpp/lang/io/basebuf.hpp \
   include/tc/internal/io/io_helpers.hpp \
   include/tc/internal/io/filesystem.hpp \

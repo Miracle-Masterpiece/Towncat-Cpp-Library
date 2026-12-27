@@ -21,12 +21,12 @@ class date {
     /**
      *  Время в формате time_t (секунды с начала Unix-эпохи).
      */
-    std::time_t _time;
+    std::time_t m_time;
     
     /**
      * Локальное представление времени в структуре tm.
      */
-    std::tm _localTime;
+    std::tm m_localTime;
 public:
     
     enum struct month {

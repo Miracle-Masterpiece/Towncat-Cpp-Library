@@ -134,7 +134,7 @@ namespace tca {
         DWORD prot = libProtectToWindowsProtect(protect);
         void* block = VirtualAlloc(nullptr, sz, MEM_COMMIT | MEM_RESERVE, prot);
         if (block == nullptr)
-            lastError = GetLastError();
+            lastError = static_cast<int>(GetLastError());
         return block;
     }
 
@@ -144,7 +144,7 @@ namespace tca {
             return;
         BOOL result = VirtualFree(ptr, 0, MEM_RELEASE);
         if (!result) 
-            lastError = GetLastError();
+            lastError = static_cast<int>(GetLastError());
     }
 
     const char* os_allocator::getErrorString(int error) {

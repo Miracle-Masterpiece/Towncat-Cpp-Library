@@ -17,7 +17,13 @@ namespace tc
     }
 
     ibstream::ibstream(istream* stream, std::size_t buf_size, tca::allocator* allocator) : ibstream() {
-        char* data = (char*) allocator->allocate_align(buf_size, alignof(char));
+        char* data = static_cast<char*>(
+            allocator->allocate_align(buf_size, alignof(char))
+        );
+        if (!data)
+        {
+            throw_except<out_of_memory_error>("out of memory");
+        }
         m_allocator  = allocator;
         m_buffer     = data;
         m_capacity   = buf_size;

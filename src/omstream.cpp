@@ -62,7 +62,10 @@ namespace tc
         while (sz + m_offset > s)
             s = s + (s >> 1);
 
-        char* new_buffer = (char*) m_allocator->allocate_align(s, alignof(char));
+        char* new_buffer = static_cast<char*>(
+            m_allocator->allocate_align(s, alignof(char))
+        ); 
+
         if (!new_buffer)
             throw_except<out_of_memory_error>("out of memory");
         

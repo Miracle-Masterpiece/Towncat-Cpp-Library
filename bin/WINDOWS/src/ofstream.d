@@ -15,10 +15,10 @@ bin/WINDOWS/src/ofstream.o: src/ofstream.cpp \
   include/tc/internal/cpp/lang/exceptions.hpp \
   include/tc/internal/cpp/lang/stacktrace/stacktrace.hpp \
   include/tc/internal/cpp/lang/utils/cond_compile.hpp \
+  include/tc/internal/cpp/lang/common.hpp \
   include/tc/internal/cpp/lang/utils/limits.hpp \
   include/tc/internal/allocators/allocator.hpp \
   include/tc/internal/allocators/base_allocator.hpp \
-  include/tc/internal/cpp/lang/common.hpp \
   include/tc/internal/cpp/lang/math.hpp \
   include/tc/internal/cpp/lang/io/file.hpp \
   include/tc/internal/cpp/lang/array.hpp \
@@ -27,7 +27,7 @@ bin/WINDOWS/src/ofstream.o: src/ofstream.cpp \
   include/tc/internal/cpp/lang/types.hpp \
   include/tc/internal/cpp/lang/utils/arrays.hpp \
   include/tc/internal/cpp/lang/io/file_filter.hpp \
-  include/tc/internal/cpp/lang/io/constants.hpp \
+  include/tc/internal/cpp/lang/io/constants.hpp include/tc/string.hpp \
   include/tc/internal/io/filesystem.hpp \
   include/tc/internal/cpp/lang/expected.hpp \
   include/tc/internal/cpp/lang/traits/relatoship_traits.hpp \

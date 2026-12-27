@@ -1,4 +1,5 @@
 #include <tc/internal/cpp/lang/compress/lz4_decompressor.hpp>
+#include <tc/internal/cpp/lang/exceptions.hpp>
 #include <tc/internal/cpp/lang/math.hpp>
 #include <cassert>
 #include <cstring>
@@ -59,15 +60,26 @@ namespace tc
     lz4_decompressor::~lz4_decompressor() {
 
     }
+
+    unsigned char lz4_decompressor::read_char() {
+        if (rp >= input_size)
+            throw_except<invalid_data_format_exception>("unexpected end of input stream");
+        return static_cast<unsigned char>(input[rp++]);
+    }
     
     void lz4_decompressor::set_state(enum lz4_decompressor::state state) {
         this->state = state;
     }
 
     void lz4_decompressor::set_input(const char* in, std::size_t len) {
-        input       = in;
-        input_size  = len;
+        decompressor::set_input(in, len);
         window_pos  = 0;
+        rp          = 0;
+        lit_len     = 0;
+        match_len   = 0;
+        off         = 0;
+        lit_rem     = 0;
+        match_off   = 0;
         set_state(state::READ_TOKEN);
     }
  
@@ -111,6 +123,11 @@ namespace tc
         if (lit_rem > 0)
         {
             std::size_t readed = math::min(lit_rem, sz);
+            // Проверка выхода на границы
+            if (readed > input_size - rp)
+            {
+                throw_except<invalid_data_format_exception>("unexpected end of input stream");
+            }
 
             for (std::size_t i = 0; i < readed; ++i)
             {
@@ -140,6 +157,7 @@ namespace tc
             else
             {
                 set_state(state::FINISHED);
+                finish();
             }
         }
 
@@ -147,13 +165,25 @@ namespace tc
     }
     
     void lz4_decompressor::read_offset(offset_part part) {
-        switch (part) {
+        switch (part)
+        {
             case offset_part::LOW_WORD: 
-                off |=  (u16) (((u16) read_char()) << 0);
+                off |=  static_cast<u16>( static_cast<u16>( read_char() ) << 0 );
                 set_state(state::READ_OFFSET_H);
                 break;
             case offset_part::HIGH_WORD:
-                off |=  (u16) (((u16) read_char()) << 8);
+                off |=  static_cast<u16>( static_cast<u16>( read_char() ) << 8 );
+
+                if (off == 0)
+                {
+                    throw_except<invalid_data_format_exception>("invalid offset (0)");
+                }
+                
+                if (off > window_pos)
+                {
+                    throw_except<invalid_data_format_exception>("invalid offset (points before start of output)");
+                }
+
                 if (match_len >= 15 + MATCH_LENGTH)
                     set_state(state::READ_MATCH_EXTRA);
                 else
@@ -164,7 +194,6 @@ namespace tc
 
     std::size_t lz4_decompressor::decompress_literals(char buf[], std::size_t sz) {
         if (sz == 0) return 0;
-        assert(off != 0);
 
         if (match_off < match_len)
         {

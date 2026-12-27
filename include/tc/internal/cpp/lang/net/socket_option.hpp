@@ -11,52 +11,42 @@ namespace tc
  * Используется для установки различных опций сокета через setsockopt.
  * Поддерживает параметры для управления буферами, таймаутами, keep-alive и другими опциями.
  */
-struct socket_option {
+union socket_option {
+    
+    char    byte_value;
+    short   short_value;
+    int     int_value;
+    float   float_value;
+    long    long_value;
+    double  double_value;
+    
     /** 
-     * Максимальный размер буфера для установки опции SO_RCVBUF и SO_SNDBUF.
+     * Параметры linger (SO_LINGER).
+     * Управляет поведением сокета при закрытии.
      */
-    static const int OPT_BUFFER_SIZE = 16;
+    struct {
+        bool         on_off;    /* Включение/выключение linger (true = включено, false = выключено).     */
+        unsigned int sec_time;  /* Время ожидания перед закрытием соединения (0 = закрытие немедленно).  */
+    } linger;
 
-    /**
-     * Объединение (union) для различных типов значений опции.
-     * Позволяет задавать значения разного типа в зависимости от выбранной опции.
+    /** 
+     * Таймаут операций (SO_RCVTIMEO, SO_SNDTIMEO).
+     * Определяет максимальное время ожидания операций.
      */
-    union {
-        char    byte_value;
-        short   short_value;
-        int     int_value;
-        float   float_value;
-        long    long_value;
-        double  double_value;
-        
-        /** 
-         * Параметры linger (SO_LINGER).
-         * Управляет поведением сокета при закрытии.
-         */
-        struct {
-            bool         on_off;    /* Включение/выключение linger (true = включено, false = выключено).     */
-            unsigned int sec_time;  /* Время ожидания перед закрытием соединения (0 = закрытие немедленно).  */
-        } linger;
+    struct {
+        timepoint millis; /* Время ожидания в миллисекундах. */
+    } timeout;
 
-        /** 
-         * Таймаут операций (SO_RCVTIMEO, SO_SNDTIMEO).
-         * Определяет максимальное время ожидания операций.
-         */
-        struct {
-            timepoint millis; /* Время ожидания в миллисекундах. */
-        } timeout;
-
-        /** 
-         * Параметры keep-alive (SO_KEEPALIVE и TCP_KEEP*).
-         * Используются для поддержания соединения.
-         */
-        struct {
-            bool on_off;        /* Включение keep-alive (true = включено, false = выключено).   */
-            unsigned int  time_to_first; /* Время до первой проверки активности (в секундах).            */
-            unsigned int  time_interval; /* Интервал между проверками (в секундах).                      */
-            unsigned int  try_count;     /* Количество попыток перед закрытием соединения.               */
-        } keepalive;
-    };
+    /** 
+     * Параметры keep-alive (SO_KEEPALIVE и TCP_KEEP*).
+     * Используются для поддержания соединения.
+     */
+    struct {
+        bool on_off;        /* Включение keep-alive (true = включено, false = выключено).   */
+        unsigned int  time_to_first; /* Время до первой проверки активности (в секундах).            */
+        unsigned int  time_interval; /* Интервал между проверками (в секундах).                      */
+        unsigned int  try_count;     /* Количество попыток перед закрытием соединения.               */
+    } keepalive;
 
     /**
      * Параметры опций BSD-сокета.

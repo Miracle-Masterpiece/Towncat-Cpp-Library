@@ -21,7 +21,7 @@ namespace tc
      * 
      */
     static std::size_t normlen(const char* path, std::size_t len) {
-        return len != fs::npos() ? len : std::strlen(path);
+        return len != npos() ? len : std::strlen(path);
     }
 
     /**
@@ -78,61 +78,7 @@ namespace tc
     /**
      * 
      */
-    std::size_t fs::normalize_path(char path[], std::size_t path_length) {
-        path_length = remove_double_separators(path, normlen(path, path_length));
-        std::size_t wp = 0;
-        std::size_t rp = 0;
-
-        const std::size_t plen = path_length;
-
-        while (rp < plen)
-        {
-            if (rp != 0 && (rp + 1 < plen) && path[rp] == '.' && is_separator(path[rp + 1]))
-            {
-                ++rp;
-                if (wp > 0 && is_separator(path[wp - 1]))
-                    --wp;
-                continue;
-            }
-            //  C:/user/folder/../test
-            else if ((rp + 2) < plen)
-            {
-                if (path[rp] == '.' && path[rp + 1] == '.' && is_separator(path[rp + 2]))
-                {
-                    rp += 3;
-                    if (wp > 0)
-                    {
-                        --wp;
-                        while (wp > 0 && !is_separator(path[wp - 1]))
-                            --wp;
-                    }
-                    continue;
-                }
-            }
-         
-            path[wp++] = path[rp++];
-        }
-        path[wp] = '\0';
-        return wp;
-    }
-    
-    #if 0
-    /**
-     * Заменяет все разделители на константу зависящую от системы.
-     * @see filesystem::FILE_SEPARATOR
-     */
-    static void replace_separators_to_system_separators(char path[], std::size_t path_length) {
-        for (std::size_t i = 0; i < path_length; ++i) {
-            if (fs::is_separator(path[i]))
-                path[i] = filesystem::FILE_SEPARATOR;
-        }
-    }
-    #endif
-
-    /**
-     * 
-     */
-    std::size_t get_parent_from_absolute(char path[], std::size_t path_length = filesystem::npos()) {
+    std::size_t get_parent_from_absolute(char path[], std::size_t path_length = npos()) {
         path_length = normlen(path, path_length);
         for (std::size_t i = path_length; i > 0; )
         {
@@ -145,35 +91,6 @@ namespace tc
         return 0;
     }
     
-    /**
-     * 
-     */
-    std::size_t fs::get_parent(const char* path, char out_path[], std::size_t buf_size) {
-        if (buf_size == 0) return 0;
-        
-        std::size_t len = std::strlen(path);
-        
-        //Вычисляем максимальную длину выходной строки, с учётом 0-терминатора.
-        std::size_t max_path_size    = math::min(buf_size - 1, len);
-        
-        if (max_path_size == 0)
-        {
-            out_path[0] = '\0';
-            return 0;
-        }
-
-        //Путь в буфер
-        std::memcpy(out_path, path, max_path_size);
-        
-        //Добавляем 0-териминатор
-        out_path[max_path_size] = '\0';
-        
-        //Нормализация пути, для удаления мусора (/////, ./././)
-        len = fs::normalize_path(out_path);
-        
-        return get_parent_from_absolute(out_path, len);
-    }
-
     bool fs::mkdirs(const char* path)
     {
         std::size_t len = std::strlen(path);
@@ -242,24 +159,36 @@ namespace tc
         return get_access(path, CAN_EXECUTE);
     }
     
-    bool filesystem::can_read(const char* path) {
+    bool fs::can_read(const char* path) {
         return get_access(path, CAN_READ);
     }
     
-    bool filesystem::can_write(const char* path) {
+    bool fs::can_write(const char* path) {
         return get_access(path, CAN_WRITE);
     }
 
-    bool filesystem::set_executable(const char* path, bool on_off) {
+    bool fs::set_executable(const char* path, bool on_off) {
         return set_access(path, CAN_EXECUTE, on_off);
     }
 
-    bool filesystem::set_readable(const char* path, bool on_off) {
+    bool fs::set_readable(const char* path, bool on_off) {
         return set_access(path, CAN_READ, on_off);
     }
     
-    bool filesystem::set_writable(const char* path, bool on_off) {
+    bool fs::set_writable(const char* path, bool on_off) {
         return set_access(path, CAN_WRITE, on_off);
+    }
+
+    error_code fs::close(FILE* handle) {
+        if (fclose(handle) != 0)
+            return error_code(errno, generic_category());
+        return error_code();
+    }
+
+    error_code fs::flush(FILE* handle) {
+        if (fflush(handle) != 0)
+            return error_code(errno, generic_category());
+        return error_code();
     }
 }
 
@@ -347,10 +276,10 @@ namespace tc
             --i;
             if (rbuf[i] == '/') {
                 rbuf[i] = '0';
-                return (std::size_t) i;
+                return static_cast<std::size_t>(i);
             }
         }
-        return (std::size_t) len;  
+        return static_cast<std::size_t>(len);  
     }
 
     bool fs::is_absolute(const char* path) {
@@ -403,7 +332,7 @@ namespace tc
 		
         struct timespec& sTime = filestat.st_mtim;
         
-        return (timepoint) ( (sTime.tv_nsec / 1000000) + (sTime.tv_sec * 1000) );
+        return static_cast<timepoint>( (sTime.tv_nsec / 1000000) + (sTime.tv_sec * 1000) );
     }
 
     bool fs::set_last_modified(const char* path, timepoint ms_time) {
@@ -413,11 +342,11 @@ namespace tc
         struct stat fstat;
         init_stat(path, &fstat);
         
-        utimbuf timeBuf;
-        timeBuf.actime  = fstat.st_atim.tv_sec;
-        timeBuf.modtime = ms_time / 1000;  //ms to sec
+        utimbuf time_buf;
+        time_buf.actime  = fstat.st_atim.tv_sec;
+        time_buf.modtime = static_cast<std::time_t>(ms_time / 1000);  //ms to sec
         
-        if (utime(path, &timeBuf) != 0)
+        if (utime(path, &time_buf) != 0)
             throw_error();
         
         return true;
@@ -619,7 +548,7 @@ namespace tc
     static void throw_error() {
         DWORD lastErr = GetLastError();
         assert(lastErr != ERROR_SUCCESS);
-        internal::io::throw_error_code(error_code(lastErr, system_category()));
+        internal::io::throw_error_code(error_code(static_cast<int>(lastErr), system_category()));
     }
     
     static std::size_t wchar_to_char(const wchar_t* wstr, std::size_t wstrlen, char str[], std::size_t strlen) {
@@ -642,7 +571,9 @@ namespace tc
         
         // GetModuleFileNameW
         wchar_t wbuf[io::constants::MAX_LENGTH_PATH];
-        std::size_t len = (std::size_t) GetModuleFileNameW(NULL, wbuf, (DWORD) io::constants::MAX_LENGTH_PATH);
+        std::size_t len = static_cast<std::size_t>(
+            GetModuleFileNameW(NULL, wbuf, static_cast<DWORD>(io::constants::MAX_LENGTH_PATH))
+        );
         
         //Удаление имени исполняемого файла
         for (std::size_t i = len; i > 0; )
@@ -747,7 +678,7 @@ namespace tc
 		time.LowPart    = lastModified.dwLowDateTime;
 		time.HighPart   = lastModified.dwHighDateTime;
 
-		return (timepoint) ((time.QuadPart / 10000) - 11644473600000U);
+		return static_cast<timepoint>((time.QuadPart / 10000) - 11644473600000U);
     }
 
     bool fs::set_last_modified(const char* path, timepoint ms_time) {
@@ -775,8 +706,8 @@ namespace tc
         ULONGLONG fileTime  = (ms_time * 10000ULL) + 116444736000000000ULL; 
         
         FILETIME ft;
-        ft.dwLowDateTime    = (DWORD) (fileTime);
-        ft.dwHighDateTime   = (DWORD) (fileTime >> 32);
+        ft.dwLowDateTime    = static_cast<DWORD>(fileTime);
+        ft.dwHighDateTime   = static_cast<DWORD>(fileTime >> 32);
         
         BOOL result = SetFileTime(
             hFile,
@@ -910,7 +841,7 @@ namespace tc
         unsigned int new_mode = on_off ? 
                                         (filestat.st_mode | mode) : (~mode & filestat.st_mode);
         
-        if (_wchmod(wbuf, (int) new_mode) != 0)
+        if (_wchmod(wbuf, static_cast<int>(new_mode)) != 0)
             throw_error();
         
         return true;
@@ -933,18 +864,6 @@ namespace tc
         }
         
         return handle;
-    }
-
-    error_code fs::close(FILE* handle) {
-        if (fclose(handle) != 0)
-            return error_code(errno, generic_category());
-        return error_code();
-    }
-
-    error_code fs::flush(FILE* handle) {
-        if (fflush(handle) != 0)
-            return error_code(errno, generic_category());
-        return error_code();
     }
 
     int fs::open_fd(const char* path, int oflags, int pmode) {
@@ -990,7 +909,7 @@ namespace tc
 
             //TODO: этот кусок говна нужен только потому, что винде нужен шаблон. 
             //Если просто передать "C:\\" -- то эта чёртова система не поймёт, что нужны все папки в указанной директории.
-            wbuf[len++] = (wchar_t) filesystem::FILE_SEPARATOR;
+            wbuf[len++] = static_cast<wchar_t>(filesystem::FILE_SEPARATOR);
             wbuf[len++] = L'*';
             wbuf[len]   = 0;
 

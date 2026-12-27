@@ -248,7 +248,7 @@ public:
      * @throws io_exception
      *      Если произошла ошибка при создании сокета.
      */
-    virtual void create(inet_family family) = 0;
+    virtual void create(inet_family::einet_family family) = 0;
 
     /**
      * Проверяет, был ли сокет создан.

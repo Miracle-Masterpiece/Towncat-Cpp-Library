@@ -34,7 +34,7 @@ namespace bsd_socket
      * @throws socket_exception 
      *      Если произошла ошибка при открытие сокета.
      */
-    SOCK_TYPE open_tcp(inet_family family);
+    SOCK_TYPE open_tcp(inet_family::einet_family family);
     
     /**
      * @throws socket_exception 

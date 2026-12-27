@@ -45,7 +45,7 @@ class ip_parser {
     inet_address parse_v6();
 public:
     ip_parser(const char* ip_string);
-    inet_address parse(inet_family family);
+    inet_address parse(inet_family::einet_family family);
 };
 
 } //namespace internal

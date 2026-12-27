@@ -85,57 +85,63 @@ namespace tc
 #endif
     }
 
-
-    /*static*/ const inet_family inet_family::NONE = {0};
-    /*static*/ const inet_family inet_family::IPV4(AF_INET);
-    /*static*/ const inet_family inet_family::IPV6(AF_INET6);
-
-    inet_address::inet_address() : IPv4(), family(inet_family::IPV4) {
+    inet_address::inet_address() : inet_address(inet_family::ipv4) {
         
-        std::memset(m_data_buffer, 0, sizeof(m_data_buffer));
+    }
+
+    inet_address::inet_address(inet_family::einet_family family) :
+        m_family(family)
+    {
+        if (m_family == inet_family::ipv4)
+        {
+            std::memset(m_addr.v4, 0, sizeof(m_addr.v4));
+        }
+        else if (m_family == inet_family::ipv6)
+        {
+            std::memset(m_addr.v6, 0, sizeof(m_addr.v6));
+        }
         m_host_name[0] = '\0';
     }
 
-    inet_address::inet_address(inet_family family) : inet_address() {
-        this->family = family;
-    }
-
-    inet_address::inet_address(const inet_address& addr) : IPv4(), family(addr.family) {
-        
-        std::memcpy(m_host_name, addr.m_host_name, sizeof(addr.m_host_name));
-        std::memcpy(m_data_buffer, addr.m_data_buffer, sizeof(addr.m_data_buffer));
+    inet_address::inet_address(const inet_address& addr) :
+        m_family(addr.m_family)
+    {
+        if (m_family == inet_family::ipv4)
+        {
+            std::memcpy(m_addr.v4, addr.m_addr.v4, sizeof(m_addr.v4));
+        }
+        else if (m_family == inet_family::ipv6)
+        {
+            std::memcpy(m_addr.v6, addr.m_addr.v6, sizeof(m_addr.v6));
+        }
+        std::memcpy(m_host_name, addr.m_host_name, sizeof(m_host_name));
     }
     
-    inet_address::inet_address(inet_address&& addr) : IPv4(), family(addr.family) {
-        
-        std::memcpy(m_host_name, addr.m_host_name, sizeof(addr.m_host_name));
-        std::memcpy(m_data_buffer, addr.m_data_buffer, sizeof(addr.m_data_buffer));
+    inet_address::inet_address(inet_address&& addr) :
+        inet_address(addr)
+    {
     }
 
     inet_address& inet_address::operator= (const inet_address& addr) {
-        
         if (&addr != this){
-            std::memcpy(m_host_name, addr.m_host_name, sizeof(addr.m_host_name));
-            std::memcpy(m_data_buffer, addr.m_data_buffer, sizeof(addr.m_data_buffer));
-            family = addr.family;
+            if (m_family == inet_family::ipv4)
+            {
+                std::memcpy(m_addr.v4, addr.m_addr.v4, sizeof(m_addr.v4));
+            }
+            else if (m_family == inet_family::ipv6)
+            {
+                std::memcpy(m_addr.v6, addr.m_addr.v6, sizeof(m_addr.v6));
+            }
+            std::memcpy(m_host_name, addr.m_host_name, sizeof(m_host_name));
         }
         return *this;
     }
     
     inet_address& inet_address::operator= (inet_address&& addr) {
-        
-        if (&addr != this)
-        {
-            std::memcpy(m_host_name, addr.m_host_name, sizeof(addr.m_host_name));
-            std::memcpy(m_data_buffer, addr.m_data_buffer, sizeof(addr.m_data_buffer));
-            family = addr.family;
-        }
-
-        return *this;
+        return (*this) = addr;
     }
 
     inet_address::~inet_address() {
-        
     }
 
     bool contains(const char* str, char c) {
@@ -154,17 +160,17 @@ namespace tc
         
         if (contains(ip, '.'))
         {
-            family = inet_family::IPV4;
+            m_family = inet_family::ipv4;
             (*this) = parse_IPv4(ip);
         }
         else if(contains(ip, ':'))
         {
-            family = inet_family::IPV6;
+            m_family = inet_family::ipv6;
             (*this) = parse_IPv6(ip);
         }
         else
         {
-            throw_except<illegal_state_exception>("Illegal address: %s", ip);
+            throw_except<illegal_state_exception>("illegal address: %s", ip);
         }
     }
 
@@ -172,10 +178,9 @@ namespace tc
         if (bufsize < 4)
             throw_except<illegal_argument_exception>("bufsize must be >= 4");
         
-        inet_address ip4;
-        ip4.family = inet_family::IPV4;
+        inet_address ip4(inet_family::ipv4);
         for (std::size_t i = 0; i < 4; ++i)
-            ip4.IPv4.m_byte_view[i] = (uint8_t) buf[i];
+            ip4.m_addr.v4[i] = static_cast<uint8_t>(buf[i]);
         
         return ip4;
     }
@@ -184,10 +189,9 @@ namespace tc
         if (bufsize < 8)
             throw_except<illegal_argument_exception>("bufsize must be >= 8");
         
-        inet_address ip6;
-        ip6.family = inet_family::IPV6;
+        inet_address ip6(inet_family::ipv6);
         for (std::size_t i = 0; i < 8; ++i)
-            ip6.IPv6.m_short_view[i] = (uint16_t) htons(buf[i]);
+            ip6.m_addr.v6[i] = static_cast<uint16_t>(htons(buf[i]));
 
         return ip6;
     }
@@ -198,7 +202,7 @@ namespace tc
                 throw_except<illegal_argument_exception>("ip_string == null");
         );
         using namespace net::internal;
-        return ip_parser(ip_string).parse(inet_family::IPV4);
+        return ip_parser(ip_string).parse(inet_family::ipv4);
     }
 
     inet_address inet_address::parse_IPv6(const char* ip_string) {
@@ -207,21 +211,23 @@ namespace tc
                 throw_except<illegal_argument_exception>("ip_string == null");
         );
         using namespace net::internal;
-        return ip_parser(ip_string).parse(inet_family::IPV6);
+        return ip_parser(ip_string).parse(inet_family::ipv6);
     }
 
     std::size_t inet_address::hashcode() const {
-        if (family == inet_family::IPV4)
+        if (m_family == inet_family::ipv4)
         {
-            const uint8_t* b = IPv4.m_byte_view;
-            const uint8_t* e = IPv4.m_byte_view + sizeof(IPv4.m_byte_view) / sizeof(*IPv4.m_byte_view);
+            const std::size_t len = sizeof(m_addr.v4) / sizeof(*m_addr.v4);
+            const uint8_t* b = m_addr.v4;
+            const uint8_t* e = m_addr.v4 + len;
             return objects::hashcode(b, e, hash_for<uint8_t>());
         } 
-        else if (family == inet_family::IPV6)
+        else if (m_family == inet_family::ipv6)
         {
-            const uint8_t* b = IPv4.m_byte_view;
-            const uint8_t* e = IPv4.m_byte_view + sizeof(IPv4.m_byte_view) / sizeof(*IPv4.m_byte_view);
-            return objects::hashcode(b, e, hash_for<uint8_t>());
+            const std::size_t len = sizeof(m_addr.v6) / sizeof(*m_addr.v6);
+            const uint16_t* b = m_addr.v6;
+            const uint16_t* e = m_addr.v6 + len;
+            return objects::hashcode(b, e, hash_for<uint16_t>());
         }
         return 0;
     }
@@ -230,33 +236,31 @@ namespace tc
         if (&addr == this)
             return true;
         
-        if (family == inet_family::IPV4 && addr.family == inet_family::IPV4)
+        if (m_family == inet_family::ipv4 && addr.m_family == inet_family::ipv4)
         {
-            
-            const uint8_t* b0 = IPv4.m_byte_view;
-            const uint8_t* e0 = IPv4.m_byte_view + sizeof(IPv4.m_byte_view) / sizeof(*IPv4.m_byte_view);
-            const uint8_t* b1 = addr.IPv4.m_byte_view;
-            const uint8_t* e1 = addr.IPv4.m_byte_view + sizeof(addr.IPv4.m_byte_view) / sizeof(*addr.IPv4.m_byte_view);
-
-            return  objects::equals(b0, e0, b1, e1) && family == addr.family;
+            const std::size_t len = sizeof(m_addr.v4) / sizeof(*m_addr.v4);
+            const uint8_t* b0 = m_addr.v4;
+            const uint8_t* e0 = m_addr.v4 + len;
+            const uint8_t* b1 = addr.m_addr.v4;
+            const uint8_t* e1 = addr.m_addr.v4 + len;
+            return objects::equals(b0, e0, b1, e1);
         } 
-        
-        else if (family == inet_family::IPV6 && addr.family == inet_family::IPV6)
+        else if (m_family == inet_family::ipv6 && addr.m_family == inet_family::ipv6)
         {
             
-            const uint8_t* b0 = IPv6.m_byte_view;
-            const uint8_t* e0 = IPv6.m_byte_view + sizeof(IPv6.m_byte_view) / sizeof(*IPv6.m_byte_view);
-            const uint8_t* b1 = addr.IPv6.m_byte_view;
-            const uint8_t* e1 = addr.IPv6.m_byte_view + sizeof(addr.IPv6.m_byte_view) / sizeof(*addr.IPv6.m_byte_view);
-            
-            return  objects::equals(b0, e0, b1, e1) && family == addr.family;
+            const std::size_t len = sizeof(m_addr.v6) / sizeof(*m_addr.v6);
+            const uint16_t* b0 = m_addr.v6;
+            const uint16_t* e0 = m_addr.v6 + len;
+            const uint16_t* b1 = addr.m_addr.v6;
+            const uint16_t* e1 = addr.m_addr.v6 + len;
+            return objects::equals(b0, e0, b1, e1);
         }
 
         return false;
     }
 
-    inet_family inet_address::get_family() const {
-        return family;
+    inet_family::einet_family inet_address::get_family() const {
+        return m_family;
     }
 
     const char* inet_address::get_host_name() const {
@@ -266,24 +270,17 @@ namespace tc
     /*static*/ int inet_address::IPv4ToString(char buf[], std::size_t bufsize, const inet_address& address) {
         if (buf == nullptr)
             throw_except<null_pointer_exception>("buf is null!");
-        
-        const uint32_t addr = address.IPv4.m_int_view;
-        const uint8_t b1 =  (uint8_t) (addr           & 0xff);
-        const uint8_t b2 =  (uint8_t) ((addr >> 8)    & 0xff);
-        const uint8_t b3 =  (uint8_t) ((addr >> 16)   & 0xff);
-        const uint8_t b4 =  (uint8_t) ((addr >> 24)   & 0xff);
-        
+        unsigned int b1 = static_cast<unsigned int>(address.m_addr.v4[0]);
+        unsigned int b2 = static_cast<unsigned int>(address.m_addr.v4[1]);
+        unsigned int b3 = static_cast<unsigned int>(address.m_addr.v4[2]);
+        unsigned int b4 = static_cast<unsigned int>(address.m_addr.v4[3]);
         return snprintf(buf, bufsize, "%s/%d.%d.%d.%d", address.m_host_name, b1, b2, b3, b4);
     }
         
     /*static*/ int inet_address::IPv6ToString(char buf[], std::size_t bufsize, const inet_address& address) {
-        
-        const internal::net::ipv6_addr* addr = &address.IPv6;
-        uint16_t values[8];
-    
+        unsigned short values[8];
         for (int i = 0; i < 8; ++i)
-            values[i] = ntohs(addr->m_short_view[i]);
-
+            values[i] = static_cast<unsigned short>(ntohs(address.m_addr.v6[i]));
         return snprintf(buf, bufsize, "%s/%x:%x:%x:%x:%x:%x:%x:%x", address.m_host_name, values[0], values[1], values[2], values[3], values[4], values[5], values[6], values[7]);
     }
 
@@ -298,9 +295,10 @@ namespace tc
             if (addr_in == nullptr)
                 throw_except<illegal_argument_exception>("addr_in == null");
         );
-        inet_address addr;
-        addr.family             = inet_family::IPV4;
-        addr.IPv4.m_int_view    = addr_in->s_addr;
+
+        inet_address addr(inet_family::ipv4);
+        std::memcpy(addr.m_addr.v4, &addr_in->s_addr, sizeof(addr_in->s_addr));
+
         return addr;
     }
     
@@ -309,10 +307,10 @@ namespace tc
             if (addr_in == nullptr)
                 throw_except<illegal_argument_exception>("addr_in == null");
         );
-        inet_address addr;
-        addr.family = inet_family::IPV6;
-        for (int i = 0; i < 16; ++i)
-            addr.IPv6.m_byte_view[i] = addr_in->s6_addr[i];
+        
+        inet_address addr(inet_family::ipv6);
+        std::memcpy(addr.m_addr.v6, addr_in->s6_addr, sizeof(addr_in->s6_addr));
+        
         return addr;
     }
 
@@ -320,28 +318,27 @@ namespace tc
         JSTD_DEBUG_CODE(
             if (addr_out == nullptr)
                 throw_except<illegal_argument_exception>("addr_out == null");
-            if (family != inet_family::IPV4)
+            if (m_family != inet_family::ipv4)
                 throw_except<illegal_state_exception>("family is not IPv4");
         );
-        addr_out->s_addr = IPv4.m_int_view;
+        std::memcpy(&addr_out->s_addr, m_addr.v4, sizeof(addr_out->s_addr));
     }
 
     void inet_address::get_in6_addr(in6_addr* addr_out) const {
         JSTD_DEBUG_CODE(
             if (addr_out == nullptr)
                 throw_except<illegal_argument_exception>("addr_out == null");
-            if (family != inet_family::IPV6)
+            if (m_family != inet_family::ipv6)
                 throw_except<illegal_state_exception>("family is not IPv6");
         );
-        for (int i = 0; i < 16; ++i) 
-            addr_out->s6_addr[i] = IPv6.m_byte_view[i];
+        std::memcpy(addr_out->s6_addr, m_addr.v6, sizeof(addr_out->s6_addr));
     }
 
     /*static*/ std::size_t inet_address::get_all_by_name(inet_address dst[], std::size_t bufsize, const char* domain) {
         
         addrinfo addrInf;
         memset(&addrInf, 0, sizeof(addrInf));
-        addrInf.ai_protocol     = AF_UNSPEC;
+        addrInf.ai_family       = AF_UNSPEC;
         addrInf.ai_socktype     = SOCK_STREAM;
         addrInf.ai_flags       |= AI_CANONNAME;
 
@@ -356,14 +353,14 @@ namespace tc
         {
 
             inet_address addr;
-            if (i->ai_family == inet_family::IPV4)
+            if (i->ai_family == AF_INET)
             {
-                const sockaddr_in* sock4  = (const sockaddr_in*) i->ai_addr;
+                const sockaddr_in* sock4  = reinterpret_cast<const sockaddr_in*>(i->ai_addr);
                 addr = inet_address::as_in_addr(&sock4->sin_addr);
             }
-            else if(i->ai_family == inet_family::IPV6)
+            else if(i->ai_family == AF_INET6)
             {
-                const sockaddr_in6* sock6  = (const sockaddr_in6*) i->ai_addr;
+                const sockaddr_in6* sock6  = reinterpret_cast<const sockaddr_in6*>(i->ai_addr);
                 addr = inet_address::as_in6_addr(&sock6->sin6_addr);
             } 
             else
@@ -381,20 +378,20 @@ namespace tc
     }
 
 
-    /*static*/ inet_address inet_address::localhost(inet_family family) {
-        if (family == inet_family::IPV4)
+    /*static*/ inet_address inet_address::localhost(inet_family::einet_family family) {
+        if (family == inet_family::ipv4)
         {
             uint8_t ip[] {127, 0, 0, 1};
             return inet_address::as_ip4(ip, sizeof(ip));
         } 
-        else if (family == inet_family::IPV6)
+        else if (family == inet_family::ipv6)
         {
             uint16_t ip[] {0, 0, 0, 0, 0, 0, 0, 1};
             return inet_address::as_ip6(ip, sizeof(ip));
         } 
         else
         {
-            throw make_except<illegal_argument_exception>("Family %i is not family address", (int) family);
+            throw make_except<illegal_argument_exception>("invalid inet family");
         }
     }
 
@@ -403,11 +400,11 @@ namespace tc
 
         char buf[64];
 
-        if (family == inet_family::IPV4)
+        if (m_family == inet_family::ipv4)
         {
             IPv4ToString(buf, sizeof(buf), *this);
         }
-        else if (family == inet_family::IPV6)
+        else if (m_family == inet_family::ipv6)
         {
             IPv6ToString(buf, sizeof(buf), *this);
         }
@@ -463,7 +460,7 @@ namespace tc
 
     std::size_t socket_address::hashcode() const {
         std::size_t hash = m_address.hashcode();
-        hash = hash + (std::size_t) 233 * m_port;
+        hash = hash + static_cast<std::size_t>(233 * m_port);
         return hash;
     }
     

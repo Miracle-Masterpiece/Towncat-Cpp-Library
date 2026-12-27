@@ -25,21 +25,21 @@ namespace internal
         void* block = alloc->allocate_align(total_page_size, tc::math::max(align, alignof(internal::page_header)));
         if (!block)
             return nullptr;
-        
-        assert((((std::uintptr_t) block) % align) == 0);
+
+        TC_ALIGN_ASSERT(block, align);
         
         internal::page_header* hder = reinterpret_cast<internal::page_header*>(block);
-        
-        assert((((std::uintptr_t) &hder->dat) % alignof(void*)) == 0);
+
+        TC_ALIGN_ASSERT(&hder->dat, alignof(void*));
         hder->dat    = static_cast<unsigned char*>(block) + header_size_with_padding;
         
-        assert((((std::uintptr_t) &hder->next) % alignof(void*)) == 0);
+        TC_ALIGN_ASSERT(&hder->next, alignof(void*));
         hder->next = next;
         
-        assert((((std::uintptr_t) &hder->size) % alignof(std::size_t)) == 0);
+        TC_ALIGN_ASSERT(&hder->size, alignof(std::size_t));
         hder->size   = total_page_size;
 
-        assert((((std::uintptr_t) &hder->user_size) % alignof(std::size_t)) == 0);
+        TC_ALIGN_ASSERT(&hder->user_size, alignof(std::size_t));
         hder->user_size = page_size;
 
         return hder;

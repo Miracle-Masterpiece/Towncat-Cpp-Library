@@ -67,22 +67,29 @@ namespace tca
     }
     
     void* linear_allocator::allocate(std::size_t sz) {
-        if ((m_offset + sz > m_capacity) || m_buffer == nullptr){
-            return nullptr;
-        }
-        char* buf = ((char*) m_buffer) + m_offset;
-        m_offset += sz;
-        return (void*) buf;
+        return allocate_align(sz, alignof(std::max_align_t));
     }
 
     void* linear_allocator::allocate_align(std::size_t sz, std::size_t align) {
-        std::size_t off = align_up(m_offset, align);
-        if ((m_offset + off + sz > m_capacity) || m_buffer == nullptr)
+        std::uintptr_t base_addr = reinterpret_cast<std::uintptr_t>(m_buffer);
+        std::uintptr_t addr = base_addr + m_offset;
+
+        std::size_t pad = static_cast<std::size_t>(
+            calc_padding_for(addr, static_cast<std::uintptr_t>(align))
+        );
+        
+        std::size_t rem = m_capacity - m_offset;
+        if (pad > rem || sz > rem - pad)
+        {
             return nullptr;
-        m_offset += off;
-        char* buf = ((char*) m_buffer) + m_offset;
-        m_offset += sz;
-        return (void*) buf;
+        }
+
+        void* user_ptr = static_cast<char*>(m_buffer) + m_offset + pad;
+        TC_ALIGN_ASSERT(user_ptr, align);
+
+        m_offset += sz + pad;
+
+        return user_ptr;
     }
     
     void linear_allocator::deallocate(void*) {

@@ -13,9 +13,13 @@ namespace tc
     bytebuf::bytebuf(std::size_t capacity, tca::allocator* alloc) : basebuf(), m_alloc(alloc) {
         if (capacity > 0)
         {
-            char* data = (char*) m_alloc->allocate_align(capacity, alignof(char));
+            char* data = static_cast<char*>(
+                m_alloc->allocate_align(capacity, alignof(char))
+            );
+            
             if(!data)
                 throw_except<out_of_memory_error>("Out of memory");
+            
             m_data      = data;
             m_capacity  = capacity;
             m_limit     = capacity;
@@ -29,7 +33,10 @@ namespace tc
         std::size_t newcap  = buf.m_capacity;
         if (newcap > 0)
         {
-            newdata = (char*) m_alloc->allocate_align(newcap, alignof(char));
+            newdata = static_cast<char*>(
+                m_alloc->allocate_align(newcap, alignof(char))
+            );
+
             if (!newdata)
                 throw_except<out_of_memory_error>("Out of memory");
             std::memcpy(newdata, buf.m_data, newcap);
@@ -55,9 +62,13 @@ namespace tc
         std::size_t newcap  = buf.m_capacity;
         if (newcap > 0)
         {
-            newdata = (char*) m_alloc->allocate_align(newcap, alignof(char));
+            newdata = static_cast<char*>(
+                m_alloc->allocate_align(newcap, alignof(char))
+            );
+
             if (!newdata)
                 throw_except<out_of_memory_error>("Out of memory");
+            
             std::memcpy(newdata, buf.m_data, newcap);
         }
 

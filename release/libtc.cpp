@@ -126,7 +126,9 @@ namespace tca
         m_alignas           = align;
         m_data              = data;
         {//выравнивание адреса
-            std::uintptr_t padding = calc_padding_for((uintptr_t) m_data, (uintptr_t) m_alignas);
+            std::uintptr_t padding = calc_padding_for(
+                reinterpret_cast<uintptr_t>(m_data), reinterpret_cast<uintptr_t>(m_alignas)
+            );
             m_start = static_cast<void*>(static_cast<unsigned char*>(m_data) + padding);
             TC_ALIGN_ASSERT(m_start, m_alignas);
             m_free_size = length - padding;
@@ -220,8 +222,13 @@ namespace tca
     void arena_free_list_allocator::unlink(memblock* block) {
         assert(block != nullptr);
         block->m_free = false;
+        #ifndef NDEBUG
         memblock* removed = m_tree.remove_entry(block);
+        // verify that the pointer returned is the same one we deleted; otherwise, something went wrong.
         assert(removed == block);
+        #else
+        m_tree.remove_entry(block)
+        #endif
     }
 
     arena_free_list_allocator::~arena_free_list_allocator() {
@@ -229,8 +236,8 @@ namespace tca
     }
 
     void* arena_free_list_allocator::allocate(std::size_t sz) {
-        void* const p = allocate_align(sz, m_alignas);
-        assert(((std::uintptr_t) p % m_alignas) == 0);
+        void* p = allocate_align(sz, m_alignas);
+        TC_ALIGN_ASSERT(p, m_alignas);
         return p;
     }
         
@@ -391,17 +398,26 @@ namespace tca{
 #include <tc/internal/cpp/lang/utils/utils.hpp>
 
 #if defined(__WIN32)
-#define _____WIN_CODE____(___code) ___code 
-#define SHUT_RD SD_RECEIVE 
-#define SHUT_WR SD_SEND
+# define _____WIN_CODE____(___code) ___code 
+# define SHUT_RD SD_RECEIVE 
+# define SHUT_WR SD_SEND
+# define close_socket(fd) ::closesocket(fd)
+
+typedef short family_type;
+
 #else
-#define _____WIN_CODE____(___code)
+# define _____WIN_CODE____(___code)
 #endif
     
 #if defined(__linux__) || defined(__APPLE__)
-#define _____UNIX_CODE____(___code) ___code 
+# define _____UNIX_CODE____(___code) ___code 
+
+# define close_socket(fd) ::close(fd)
+
+typedef unsigned short family_type;
+
 #else
-#define _____UNIX_CODE____(___code) 
+# define _____UNIX_CODE____(___code) 
 #endif
 
 namespace tc 
@@ -410,14 +426,45 @@ namespace tc
 namespace bsd_socket 
 {
 
-    void ms_to_timeval(struct timeval* tv, timepoint millisec) {
+    static family_type native_ip_family(inet_family::einet_family family) {
+        if (family == inet_family::ipv4)
+        {
+            return AF_INET;
+        }
+        else if (family == inet_family::ipv6)
+        {
+            return AF_INET6;
+        }
+        else
+        {
+            throw make_except<error>("invalid inet family");
+        }
+    }
+
+    static sockaddr_in make_sockaddr_in(const inet_address& address, unsigned int port) {
+        sockaddr_in addr {};
+        addr.sin_family = native_ip_family(address.get_family());
+        addr.sin_port   = htons(static_cast<std::uint16_t>(port));
+        address.get_in_addr(&addr.sin_addr);
+        return addr;
+    }
+    
+    static sockaddr_in6 make_sockaddr_in6(const inet_address& address, unsigned int port) {
+        sockaddr_in6 addr {};
+        addr.sin6_family    = native_ip_family(address.get_family());
+        addr.sin6_port      = htons(static_cast<std::uint16_t>(port));
+        address.get_in6_addr(&addr.sin6_addr);
+        return addr;
+    }
+
+    static void ms_to_timeval(struct timeval* tv, timepoint millisec) {
         // Меня настолько взбесили предупреждения, 
         // что я решил сделать функцию, которая сама будет присваивать и делать static_cast
         utils::assign_static_cast( tv->tv_sec, millisec / 1000 );
         utils::assign_static_cast( tv->tv_usec, (millisec % 1000) * 1000 );
     }   
 
-    timepoint timeval_to_ms(struct timeval* tv) {
+    static timepoint timeval_to_ms(struct timeval* tv) {
         
         timepoint s_sec;
         utils::assign_static_cast(s_sec, tv->tv_sec * 1000);
@@ -631,51 +678,41 @@ namespace bsd_socket
         );
     }
 
-    SOCK_TYPE open_tcp(inet_family family) {
-        SOCK_TYPE sock = socket(family, SOCK_STREAM, 0);
+    SOCK_TYPE open_tcp(inet_family::einet_family family) {
+        SOCK_TYPE sock = socket(native_ip_family(family), SOCK_STREAM, 0);
         if (sock == NULL_SOCKET)
-            throw_except<socket_exception>("Socket open error: %s", socket_error_string());
+            throw_except<socket_exception>("socket open error: %s", socket_error_string());
         return sock;
     }
 
     void close(SOCK_TYPE sock) {
-        _____WIN_CODE____(
-            if (closesocket(sock) != 0)
-                throw_except<socket_exception>("Socket close error: %s", socket_error_string());
-        );
-        _____UNIX_CODE____(
-            if (::close(sock) != 0)
-                throw_except<socket_exception>("Socket close error: %s", socket_error_string());
-        );
+        if (close_socket(sock) != 0)
+        {
+            throw_except<socket_exception>("socket close error: %s", socket_error_string());
+        }
     }
 
     void bind(SOCK_TYPE sock, const inet_address& address, unsigned int port) {
-        if (address.get_family() == inet_family::IPV4) {
-            sockaddr_in addr;
-            std::memset(&addr, 0, sizeof(addr));
-            addr.sin_family = address.get_family();
-            addr.sin_port   = htons((unsigned short) port);
-            address.get_in_addr(&addr.sin_addr);
-            if (::bind(sock, (sockaddr*) &addr, sizeof(addr)) != 0)
-                throw_except<bind_exception>("Socket bind error: %s", socket_error_string());
+        if (address.get_family() == inet_family::ipv4) {
+            sockaddr_in addr
+                = make_sockaddr_in(address, port);
+            if (::bind(sock, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0)
+                throw_except<bind_exception>("socket bind error: %s", socket_error_string());
         } 
         
-        else if (address.get_family() == inet_family::IPV6){
-            sockaddr_in6 addr;
-            std::memset(&addr, 0, sizeof(addr));
-            addr.sin6_family = address.get_family();
-            addr.sin6_port   = htons((unsigned short) port);
-            address.get_in6_addr(&addr.sin6_addr);
-            if (::bind(sock, (sockaddr*) &addr, sizeof(addr)) != 0)
-                throw_except<bind_exception>("Socket bind error: %s", socket_error_string());
+        else if (address.get_family() == inet_family::ipv6){
+            sockaddr_in6 addr 
+                = make_sockaddr_in6(address, port);
+            if (::bind(sock, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0)
+                throw_except<bind_exception>("socket bind error: %s", socket_error_string());
         } else {
-            throw_except<illegal_argument_exception>("Bind: Wrong address family");
+            throw_except<illegal_argument_exception>("bind: Wrong address family");
         }
     }
 
     void backlog(SOCK_TYPE sock, int maxq) {
         if (::listen(sock, maxq) != 0)
-            throw_except<socket_exception>("Socket backlog error: %s", socket_error_string());
+            throw_except<socket_exception>("socket backlog error: %s", socket_error_string());
     }
 
     SOCK_TYPE accept(SOCK_TYPE serv_sock, socket_address* client_addr) {
@@ -685,36 +722,40 @@ namespace bsd_socket
         SOCK_TYPE client_socket = ::accept(serv_sock, reinterpret_cast<sockaddr*>(&addr_storage), &size);
         
         _____WIN_CODE____(
-            if (client_socket == NULL_SOCKET) {
+            if (client_socket == NULL_SOCKET) 
+            {
                 if (WSAGetLastError() == WSAEWOULDBLOCK)
                     return NULL_SOCKET;
                 else
-                    throw_except<socket_exception>("Socket accept error: %s", socket_error_string());
+                    throw_except<socket_exception>("socket accept error: %s", socket_error_string());
             }
         );
     
         _____UNIX_CODE____(
-            if (client_socket == NULL_SOCKET) {
+            if (client_socket == NULL_SOCKET)
+            {
                 if (errno == EWOULDBLOCK || errno == EAGAIN)
                     return NULL_SOCKET;
                 else
-                    throw_except<socket_exception>("Socket accept error: %s", socket_error_string());
+                    throw_except<socket_exception>("socket accept error: %s", socket_error_string());
             }
         );
 
         {
-            if (size == sizeof(sockaddr_in)) {
+            if (size == sizeof(sockaddr_in))
+            {
                 sockaddr_in* a = reinterpret_cast<sockaddr_in*>(&addr_storage);
                 *client_addr = socket_address(inet_address::as_in_addr(&a->sin_addr), ntohs(a->sin_port));
             } 
-            
-            else if (size == sizeof(sockaddr_in6)) {
+            else if (size == sizeof(sockaddr_in6))
+            {
                 sockaddr_in6* a = reinterpret_cast<sockaddr_in6*>(&addr_storage);
                 *client_addr = socket_address(inet_address::as_in6_addr(&a->sin6_addr), ntohs(a->sin6_port));
             }
-
             else
-                throw_except<socket_exception>("Unsupported address family type");
+            {
+                throw_except<socket_exception>("unsupported address family type");
+            }
         }
 
         return client_socket;
@@ -723,58 +764,50 @@ namespace bsd_socket
     void set_blocking(SOCK_TYPE sock, bool block_mode) {
         _____WIN_CODE____(
             u_long mode = block_mode ? 0 : 1;
-            if (ioctlsocket(sock, FIONBIO, &mode) != 0)
-                throw_except<socket_exception>("Socket set_blocking error: %s", socket_error_string());
+            if (ioctlsocket(sock, static_cast<long>(FIONBIO), &mode) != 0)
+                throw_except<socket_exception>("socket set_blocking error: %s", socket_error_string());
         );
         _____UNIX_CODE____(
             int flags = fcntl(sock, F_GETFL, 0);
             if (flags == -1) 
-                throw_except<socket_exception>("Socket set_blocking: (F_GETFL) error: %s", socket_error_string());
+                throw_except<socket_exception>("socket set_blocking: (F_GETFL) error: %s", socket_error_string());
             
             flags = block_mode ? (flags & ~O_NONBLOCK) : (flags | O_NONBLOCK);
             
             if(fcntl(sock, F_SETFL, flags) != 0)
-                throw_except<socket_exception>("Socket set_blocking: (F_SETFL) error: %s", socket_error_string());
+                throw_except<socket_exception>("socket set_blocking: (F_SETFL) error: %s", socket_error_string());
         );
     }
 
     void connect(SOCK_TYPE client_sock, const inet_address& address, unsigned int port) {
-        if (address.get_family() == inet_family::IPV4)
+        if (address.get_family() == inet_family::ipv4)
         {
-            sockaddr_in addr;
-            std::memset(&addr, 0, sizeof(addr));
-            addr.sin_family = address.get_family();
-            addr.sin_port   = htons((unsigned short) port);
-            address.get_in_addr(&addr.sin_addr);
-            
-            if (::connect(client_sock, (sockaddr*) &addr, sizeof(addr)) != 0)
+            sockaddr_in addr
+                = make_sockaddr_in(address, port);
+            if (::connect(client_sock, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0)
             {
-                throw_except<connect_exception>("Connect fail: %s", socket_error_string());
+                throw_except<connect_exception>("connect fail: %s", socket_error_string());
             }
 
         } 
-        else if (address.get_family() == inet_family::IPV6)
+        else if (address.get_family() == inet_family::ipv6)
         {
-            sockaddr_in6 addr;
-            std::memset(&addr, 0, sizeof(addr));
-            addr.sin6_family    = address.get_family();
-            addr.sin6_port      = htons((unsigned short) port);
-            address.get_in6_addr(&addr.sin6_addr);
-            
-            if (::connect(client_sock, (sockaddr*)&addr, sizeof(addr)) != 0)
+            sockaddr_in6 addr
+                = make_sockaddr_in6(address, port);
+            if (::connect(client_sock, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0)
             {
-                throw_except<connect_exception>("Connect fail: %s", socket_error_string());
+                throw_except<connect_exception>("connect fail: %s", socket_error_string());
             }
         } 
         else
         {
-            throw_except<illegal_argument_exception>("Connect: Wrong address family");
+            throw_except<illegal_argument_exception>("connect: Wrong address family");
         }
     }
  
     std::size_t send(SOCK_TYPE sock, const char* data, std::size_t length, bool is_blocking) {
         _____WIN_CODE____(
-            int sended = ::send(sock, data, (int) length, 0);
+            int sended = ::send(sock, data, static_cast<int>(length), 0);
             if (sended == SOCKET_ERROR) {
                 
                 int err = WSAGetLastError();
@@ -789,13 +822,13 @@ namespace bsd_socket
                 }
                 else if (err == WSAECONNRESET)
                 {
-                    throw_except<connect_exception>("Connection is closed by remote side");
+                    throw_except<connect_exception>("connection is closed by remote side");
                 }
                 
                 throw_except<io_exception>(socket_error_string());
             } 
 
-            return (std::size_t) sended;
+            return static_cast<std::size_t>(sended);
         );
         
         _____UNIX_CODE____
@@ -812,20 +845,20 @@ namespace bsd_socket
                 } 
                 else if (errno == EPIPE) 
                 {
-                    throw_except<connect_exception>("Connection is closed by remote side");
+                    throw_except<connect_exception>("connection is closed by remote side");
                 }
 
                 throw_except<io_exception>(socket_error_string());
             } 
             
-            return (std::size_t) sended;
+            return static_cast<std::size_t>(sended);
         );
     }
 
     std::size_t recv(SOCK_TYPE sock, char* data, std::size_t length, bool is_blocking) {
         _____WIN_CODE____
         (
-            int received = ::recv(sock, data, (int) length, 0);
+            int received = ::recv(sock, data, static_cast<int>(length), 0);
             if (received == SOCKET_ERROR)
             {
                 int err = WSAGetLastError();
@@ -834,14 +867,14 @@ namespace bsd_socket
                 else if (err == WSAETIMEDOUT && is_blocking)
                     throw_except<socket_timeout_exception>(socket_error_string());
                 else if (err == WSAECONNRESET)
-                    throw_except<connect_exception>("Connection is closed by remote side");
+                    throw_except<connect_exception>("connection is closed by remote side");
             }
             else if (received == 0)
             {
-                throw_except<connect_exception>("Connection is closed by remote side");
+                throw_except<connect_exception>("connection is closed by remote side");
             }
 
-            return (std::size_t) received;
+            return static_cast<std::size_t>(received);
         );
 
         _____UNIX_CODE____
@@ -862,10 +895,10 @@ namespace bsd_socket
             }
             else if (received == 0) 
             {
-                throw_except<connect_exception>("Connection is closed by remote side");
+                throw_except<connect_exception>("connection is closed by remote side");
             }
 
-            return (std::size_t) received;
+            return static_cast<std::size_t>(received);
         );
     }
 
@@ -889,24 +922,24 @@ namespace bsd_socket
         } 
         else
         {
-            throw_except<unsupported_operation_exception>("Unsupported address family type");
+            throw_except<unsupported_operation_exception>("unsupported address family type");
         }
     }
 
     void shutdown_in(SOCK_TYPE sock) {
         if (::shutdown(sock, SHUT_RD) != 0)
-            throw_except<socket_exception>("Shutdown read: %s", socket_error_string());
+            throw_except<socket_exception>("shutdown read: %s", socket_error_string());
     }
     
     void shutdown_out(SOCK_TYPE sock) {
         if (::shutdown(sock, SHUT_WR) != 0)
-            throw_except<socket_exception>("Shutdown write: %s", socket_error_string());
+            throw_except<socket_exception>("shutdown write: %s", socket_error_string());
     }
 
     template<int LEVEL, int OPTNAME>
     void set_int_sock_opt(SOCK_TYPE sock, const socket_option& value) {
         int val = value.int_value;
-        if (setsockopt(sock, LEVEL, OPTNAME, (const char*) &val, sizeof(val)) != 0)
+        if (setsockopt(sock, LEVEL, OPTNAME, reinterpret_cast<const char*>(&val), sizeof(val)) != 0)
             throw_except<socket_exception>("%s fail: %s", __func__ , socket_error_string());
     }
 
@@ -914,8 +947,8 @@ namespace bsd_socket
     void set_time_sock_opt(SOCK_TYPE sock, const socket_option& value) {
         _____WIN_CODE____
         (
-            DWORD ms = (DWORD) value.timeout.millis;
-            if (setsockopt(sock, LEVEL, OPTNAME, (const char*) &ms, sizeof(ms)) != 0)
+            DWORD ms = static_cast<DWORD>(value.timeout.millis);
+            if (setsockopt(sock, LEVEL, OPTNAME, reinterpret_cast<const char*>(&ms), sizeof(ms)) != 0)
                 throw_except<socket_exception>("%s fail: %s", __func__ , socket_error_string());
         );
         
@@ -923,7 +956,7 @@ namespace bsd_socket
         (
             struct timeval tv;
             ms_to_timeval(&tv, value.timeout.millis);
-            if (setsockopt(sock, LEVEL, OPTNAME, (const char*) &tv, sizeof(tv)) != 0)
+            if (setsockopt(sock, LEVEL, OPTNAME, reinterpret_cast<const char*>(&tv), sizeof(tv)) != 0)
                 throw_except<socket_exception>("%s fail: %s", __func__ , socket_error_string());
         ); 
     }
@@ -932,7 +965,7 @@ namespace bsd_socket
     void get_int_sock_opt(SOCK_TYPE sock, socket_option& value) {
         int val         = 0;
         socklen_t len   = sizeof(val);
-        if (getsockopt(sock, LEVEL, OPTNAME, (char*) &val, &len) != 0)
+        if (getsockopt(sock, LEVEL, OPTNAME, reinterpret_cast<char*>(&val), &len) != 0)
             throw_except<socket_exception>("%s fail: %s", __func__ , socket_error_string());
         value.int_value = val;  
     }
@@ -942,16 +975,16 @@ namespace bsd_socket
         _____WIN_CODE____(
             DWORD ms = 0;
             socklen_t len = sizeof(ms);
-            if (getsockopt(sock, LEVEL, OPTNAME, (char*) &ms, &len) != 0)
+            if (getsockopt(sock, LEVEL, OPTNAME, reinterpret_cast<char*>(&ms), &len) != 0)
                 throw_except<socket_exception>("%s fail: %s", __func__ , socket_error_string());
-            value.timeout.millis = (timepoint) ms;
+            value.timeout.millis = static_cast<timepoint>(ms);
         );
 
         _____UNIX_CODE____(
             struct timeval tv;
             std::memset(&tv, 0, sizeof(tv));
             socklen_t len = sizeof(tv);
-            if (getsockopt(sock, LEVEL, OPTNAME, (char*) &tv, &len) != 0)
+            if (getsockopt(sock, LEVEL, OPTNAME, reinterpret_cast<char*>(&tv), &len) != 0)
                 throw_except<socket_exception>("%s fail: %s", __func__ , socket_error_string());
             value.timeout.millis = timeval_to_ms(&tv);
         ); 
@@ -963,14 +996,14 @@ namespace bsd_socket
         utils::assign_static_cast( l.l_linger, value.linger.sec_time );
         utils::assign_static_cast( l.l_onoff,  value.linger.on_off );
         
-        if (setsockopt(sock, SOL_SOCKET, SO_LINGER, (const char*) &l, sizeof(l)) != 0)
+        if (setsockopt(sock, SOL_SOCKET, SO_LINGER, reinterpret_cast<const char*>(&l), sizeof(l)) != 0)
             throw_except<socket_exception>("set_linger fail: %s", socket_error_string());
     }
 
     void get_linger(SOCK_TYPE sock, socket_option& value) {
         struct linger l = {};
         socklen_t len = sizeof(l);
-        if (getsockopt(sock, SOL_SOCKET, SO_LINGER, (char*) &l, &len) != 0)
+        if (getsockopt(sock, SOL_SOCKET, SO_LINGER, reinterpret_cast<char*>(&l), &len) != 0)
             throw_except<socket_exception>("set_linger fail: %s", socket_error_string());
         utils::assign_static_cast(value.linger.on_off,     l.l_onoff);
         utils::assign_static_cast(value.linger.sec_time,   l.l_linger);
@@ -1061,7 +1094,7 @@ namespace bsd_socket
                 set_keep_alive(sock, value);
                 return;
             default:
-                throw_except<illegal_argument_exception>("Option %i is invalid", (int) opt);
+                throw_except<illegal_argument_exception>("option %i is invalid", opt);
         }
     }
 
@@ -1101,7 +1134,7 @@ namespace bsd_socket
                 get_int_sock_opt<SOL_SOCKET, SO_KEEPALIVE>(sock, value);    
                 return;
             default:
-                throw_except<illegal_argument_exception>("Option %i is invalid!", (int) opt);
+                throw_except<illegal_argument_exception>("option %i is invalid!", opt);
         }
     }
 
@@ -1195,7 +1228,7 @@ namespace bsd_socket
 
     typedef std::intptr_t SOCKET_HANDLE_TYPE;
 
-    sock_handle::sock_handle() : handle((SOCKET_HANDLE_TYPE) NULL_SOCKET) {
+    sock_handle::sock_handle() : handle(static_cast<SOCKET_HANDLE_TYPE>(NULL_SOCKET)) {
 
     }
     
@@ -1220,10 +1253,10 @@ namespace bsd_socket
     }
 
     void sock_handle::close() {
-        if ((SOCK_TYPE) handle == NULL_SOCKET)
+        if ( static_cast<SOCK_TYPE>(handle) == NULL_SOCKET)
             return;
         try {
-            bsd_socket::close((SOCK_TYPE) handle);
+            bsd_socket::close( static_cast<SOCK_TYPE>(handle) );
             utils::assign_static_cast(handle, NULL_SOCKET);
         } catch (...) {
             utils::assign_static_cast(handle, NULL_SOCKET);
@@ -1240,7 +1273,10 @@ namespace bsd_socket
         
     }
     
-    socket_impl::socket_impl(socket_impl&& sock) : base_socket<sock_handle>(std::move(sock)), _blocking(sock._blocking) {
+    socket_impl::socket_impl(socket_impl&& sock) :
+        base_socket<sock_handle>(std::move(sock)),
+        _blocking(sock._blocking)    
+    {
 
     }
 
@@ -1254,12 +1290,12 @@ namespace bsd_socket
     }
 
     void socket_impl::set_socket_option(int opt_id, const socket_option& value) {
-        bsd_socket::set_sock_opt((SOCK_TYPE) sock_id.handle, opt_id, value);
+        bsd_socket::set_sock_opt( static_cast<SOCK_TYPE>(sock_id.handle), opt_id, value);
     }
     
     socket_option socket_impl::get_socket_option(int opt_id) const {
         socket_option ret;
-        bsd_socket::get_sock_opt((SOCK_TYPE) sock_id.handle, opt_id, ret);
+        bsd_socket::get_sock_opt( static_cast<SOCK_TYPE>(sock_id.handle), opt_id, ret);
         return ret;
     }
     
@@ -1268,20 +1304,20 @@ namespace bsd_socket
     }
 
     void socket_impl::connect(const inet_address& host, unsigned int port) {
-        bsd_socket::connect((SOCK_TYPE) sock_id.handle, host, port);
+        bsd_socket::connect( static_cast<SOCK_TYPE>(sock_id.handle), host, port);
         socket_address addr;
-        bsd_socket::get_sock_name((SOCK_TYPE) sock_id.handle, addr);
+        bsd_socket::get_sock_name( static_cast<SOCK_TYPE>(sock_id.handle), addr);
         set_port(port);
         set_address(host);
         set_localport(addr.get_port());
     }
     
     void socket_impl::bind(const inet_address& address, unsigned int port) {
-        bsd_socket::bind((SOCK_TYPE) sock_id.handle, address, port);
+        bsd_socket::bind( static_cast<SOCK_TYPE>(sock_id.handle), address, port);
     }
 
     void socket_impl::listen(int backlog) {
-        bsd_socket::listen((SOCK_TYPE) sock_id.handle, backlog);
+        bsd_socket::listen( static_cast<SOCK_TYPE>(sock_id.handle), backlog);
     }
 
     bool socket_impl::accept(base_socket<sock_handle>* client) {
@@ -1291,51 +1327,53 @@ namespace bsd_socket
         )
         
         socket_address client_address;
-        SOCK_TYPE client_sock_id = bsd_socket::accept((SOCK_TYPE) sock_id.handle, &client_address);
+        SOCK_TYPE client_sock_id = bsd_socket::accept( static_cast<SOCK_TYPE>(sock_id.handle), &client_address);
         
         if (client_sock_id != NULL_SOCKET)
         {
             client->set_address(client_address.get_address());
             client->set_localport(port);
             client->set_port(client_address.get_port());
-            client->set_descriptor(sock_handle((SOCKET_HANDLE_TYPE) client_sock_id));
+            client->set_descriptor(
+                sock_handle( static_cast<SOCKET_HANDLE_TYPE>(client_sock_id) )
+            );
             return true;
         }
             
         return false;
     }
     
-    void socket_impl::create(inet_family family) {
-        sock_handle sockID((SOCKET_HANDLE_TYPE) bsd_socket::open_tcp(family));
+    void socket_impl::create(inet_family::einet_family family) {
+        sock_handle sockID( static_cast<SOCKET_HANDLE_TYPE>(bsd_socket::open_tcp(family)) );
         sock_id = std::move(sockID); 
     }
     
     bool socket_impl::is_created() const {
-        return (SOCK_TYPE) sock_id.handle != NULL_SOCKET;
+        return static_cast<SOCK_TYPE>(sock_id.handle) != NULL_SOCKET;
     }
 
     void socket_impl::close() {
-        sock_id = sock_handle((SOCKET_HANDLE_TYPE) NULL_SOCKET);
+        sock_id = sock_handle(static_cast<SOCKET_HANDLE_TYPE>(NULL_SOCKET));
     }
     
     void socket_impl::shutdown_in() {
-        bsd_socket::shutdown_in((SOCK_TYPE) sock_id.handle);
+        bsd_socket::shutdown_in(static_cast<SOCK_TYPE>(sock_id.handle));
     }
     
     void socket_impl::shutdown_out() {
-        bsd_socket::shutdown_out((SOCK_TYPE) sock_id.handle);
+        bsd_socket::shutdown_out(static_cast<SOCK_TYPE>(sock_id.handle));
     }
     
     std::size_t socket_impl::read(char buf[], std::size_t len) {
-        return bsd_socket::recv((SOCK_TYPE) sock_id.handle, buf, len, _blocking);
+        return bsd_socket::recv(static_cast<SOCK_TYPE>(sock_id.handle), buf, len, _blocking);
     }
     
     std::size_t socket_impl::write(const char* data, std::size_t len) {
-        return bsd_socket::send((SOCK_TYPE) sock_id.handle, data, len, _blocking);
+        return bsd_socket::send(static_cast<SOCK_TYPE>(sock_id.handle), data, len, _blocking);
     }
 
     void socket_impl::set_blocking(bool is_block) {
-        bsd_socket::set_blocking((SOCK_TYPE) sock_id.handle, is_block);
+        bsd_socket::set_blocking(static_cast<SOCK_TYPE>(sock_id.handle), is_block);
         _blocking = is_block;
     }
     
@@ -1368,9 +1406,13 @@ namespace tc
     bytebuf::bytebuf(std::size_t capacity, tca::allocator* alloc) : basebuf(), m_alloc(alloc) {
         if (capacity > 0)
         {
-            char* data = (char*) m_alloc->allocate_align(capacity, alignof(char));
+            char* data = static_cast<char*>(
+                m_alloc->allocate_align(capacity, alignof(char))
+            );
+            
             if(!data)
                 throw_except<out_of_memory_error>("Out of memory");
+            
             m_data      = data;
             m_capacity  = capacity;
             m_limit     = capacity;
@@ -1384,7 +1426,10 @@ namespace tc
         std::size_t newcap  = buf.m_capacity;
         if (newcap > 0)
         {
-            newdata = (char*) m_alloc->allocate_align(newcap, alignof(char));
+            newdata = static_cast<char*>(
+                m_alloc->allocate_align(newcap, alignof(char))
+            );
+
             if (!newdata)
                 throw_except<out_of_memory_error>("Out of memory");
             std::memcpy(newdata, buf.m_data, newcap);
@@ -1410,9 +1455,13 @@ namespace tc
         std::size_t newcap  = buf.m_capacity;
         if (newcap > 0)
         {
-            newdata = (char*) m_alloc->allocate_align(newcap, alignof(char));
+            newdata = static_cast<char*>(
+                m_alloc->allocate_align(newcap, alignof(char))
+            );
+
             if (!newdata)
                 throw_except<out_of_memory_error>("Out of memory");
+            
             std::memcpy(newdata, buf.m_data, newcap);
         }
 
@@ -1531,6 +1580,7 @@ namespace tc
     void compressor::set_input(const char* data, std::size_t len) {
         input       = data;
         input_size  = len;
+        finished    = false;
     }
     
     bool compressor::is_finished() const {
@@ -1665,20 +1715,20 @@ namespace tc
     }
 
     date::date(int day, int month, int year, int second, int minute, int hour) {
-        std::memset(&_localTime, 0, sizeof(_localTime));
+        std::memset(&m_localTime, 0, sizeof(m_localTime));
          
         day     = (day     == 0) ? 1       : day;
         month   = (month   == 0) ? 1       : month;
         year    = (year    == 0) ? 1900    : year;
-        _localTime.tm_year    = year - 1900;
-        _localTime.tm_mon     = month - 1;
-        _localTime.tm_mday    = day;
-        _localTime.tm_sec     = second;
-        _localTime.tm_min     = minute;
-        _localTime.tm_hour    = hour;
-        _localTime.tm_isdst   = -1;
+        m_localTime.tm_year    = year - 1900;
+        m_localTime.tm_mon     = month - 1;
+        m_localTime.tm_mday    = day;
+        m_localTime.tm_sec     = second;
+        m_localTime.tm_min     = minute;
+        m_localTime.tm_hour    = hour;
+        m_localTime.tm_isdst   = -1;
 
-        _time = mktime(&_localTime);
+        m_time = mktime(&m_localTime);
     }
 
     date::date(std::time_t date){
@@ -1687,7 +1737,7 @@ namespace tc
 
     tc::string date::to_string(tca::allocator* alloc) const {
         char buf[128];    
-        strftime(buf, sizeof(buf), "%d.%m.%Y %H:%M:%S", &_localTime);
+        strftime(buf, sizeof(buf), "%d.%m.%Y %H:%M:%S", &m_localTime);
         return tc::string(buf, alloc);
     }
 
@@ -1706,16 +1756,16 @@ namespace tc
     }
 
     bool date::equals(const date& date) const {
-        return _time == date._time;
+        return m_time == date.m_time;
     }
 
     std::size_t date::hashcode() const {
-        return (std::size_t) _time;
+        return static_cast<std::size_t>(m_time);
     }
     
     int date::compare_to(const date& date) const {
-        if (_time < date._time) return -1;
-        if (_time > date._time) return  1;
+        if (m_time < date.m_time) return -1;
+        if (m_time > date.m_time) return  1;
         return 0;
     }
 
@@ -1744,41 +1794,41 @@ namespace tc
     }
 
     void date::set_time(std::time_t date) {
-        _time            = date;
-        if (!get_local_time(&_time, &_localTime))
+        m_time            = date;
+        if (!get_local_time(&m_time, &m_localTime))
             throw_except<runtime_exception>(std::strerror(errno));
     }
 
     std::time_t date::get_time() const {
-        return _time;
+        return m_time;
     }
 
     int date::get_day() const {
-        return _localTime.tm_mday;
+        return m_localTime.tm_mday;
     }
 
     int date::get_month() const {
-        return _localTime.tm_mon + 1;
+        return m_localTime.tm_mon + 1;
     }
 
     int date::get_year() const {
-        return _localTime.tm_year + 1900;
+        return m_localTime.tm_year + 1900;
     }
     
     int date::get_hour() const {
-        return _localTime.tm_hour;
+        return m_localTime.tm_hour;
     }
     
     int date::get_minute() const {
-        return _localTime.tm_min;
+        return m_localTime.tm_min;
     }
     
     int date::get_second() const {
-        return _localTime.tm_sec;
+        return m_localTime.tm_sec;
     }
 
     int date::get_week() const {
-        return _localTime.tm_wday;
+        return m_localTime.tm_wday;
     }
 
 }// namespace jstd
@@ -1786,39 +1836,50 @@ namespace tc
 //#################################################### src/decompressor.cpp ####################################################
 
 #include <tc/internal/cpp/lang/compress/decompressor.hpp>
-
+#include <utility>
 
 namespace tc
 {
 
     decompressor::decompressor() :
         input(nullptr),
-        input_size(0)
+        input_size(0),
+        finished(false)
     {
     }
 
     decompressor::decompressor(decompressor&& other) :
         input(other.input),
-        input_size(other.input_size)
+        input_size(other.input_size),
+        finished(other.finished)
     {
         other.input         = nullptr;
         other.input_size    = 0;
+        other.finished      = false;
     }
         
     decompressor& decompressor::operator=(decompressor&& other) {
         if (&other != this)
         {
-            input       = other.input;
-            input_size  = other.input_size;
-            other.input         = nullptr;
-            other.input_size    = 0;
+            std::swap(input,        other.input);
+            std::swap(input_size,   other.input_size);
+            std::swap(finished,     other.finished);
         }
         return *this;
     }
         
+    void decompressor::finish() {
+        finished = true;
+    }
+
+    bool decompressor::is_finished() const {
+        return finished;
+    }
+    
     void decompressor::set_input(const char* in, std::size_t length) {
         input       = in;
         input_size  = length;
+        finished    = false;
     }
     
     decompressor::~decompressor() {
@@ -2617,43 +2678,251 @@ TEMPLATE__EXCEPT_CLASS_IMPL(socket_timeout_exception,            socket_exceptio
 
 namespace tc
 {
-
-    file::file() {
-        _path[0] = '\0';
+namespace file_util
+{
+    static bool is_sep(char ch) {
+        return (ch == '/') || (ch == '\\');
     }
 
-    file::file(const char* path, std::size_t path_length) {
-        path_length = path_length == npos() ? std::strlen(path) : path_length;
+    static bool is_letter(char ch) {
+        return
+            (ch >= 'a' && ch <= 'z')  ||
+            (ch >= 'A' && ch <= 'Z');
+    }
+
+    static std::size_t is_root(const tc::string& s) {
+        if (s.is_empty())
+        {
+            return 0;
+        }
+        std::size_t len = s.length();
         
-        const std::size_t BUF_SIZE  = sizeof(_path) - 1;
-        std::size_t result_size     = math::min(BUF_SIZE, path_length);
+        // for root /
+        if (len > 0)
+        {
+            if (is_sep(s[0]))
+            {
+                return 1;
+            }
+        }
         
-        std::memcpy(_path, path, result_size);
-        _path[result_size] = '\0';
+        // for root C:/
+        if (len >= 3)
+        {
+            if (is_letter(s[0]) && s[1] == ':' && is_sep(s[2]))
+            {
+                return 3;
+            }
+        }
         
-        filesystem::normalize_path(_path, result_size);
+        // for root C:
+        if (len >= 2)
+        {
+            if (is_letter(s[0]) && s[1] == ':')
+            {
+                return 2;
+            }
+        }
+        return 0;
+    }
+
+    bool last_dotdot(tc::string& s, std::size_t i) {
+        if (i == 0)
+        {
+            return false;
+        }
+        std::size_t seg_end = i;
+        std::size_t seg_len = 0;
+
+        while (i > 0 && !is_sep(s[i - 1])) --i;
+
+        seg_len = seg_end - i;
+
+        if (seg_len == 2)
+        {
+            return s.starts_with(i, "..");
+        }
+
+        return false;
+    }
+
+    tc::string& normalize(tc::string& s) {
+        
+        std::size_t len = s.length();
+
+        if (len == 0)
+        {
+            return s;
+        }
+
+        std::size_t rp = 0;
+        std::size_t wp = 0;
+        std::size_t seg_start = 0;
+        std::size_t seg_len   = 0;
+
+        std::size_t min_pos = 0;
+
+        // if root start 'C:'
+        if (len >= 2 && is_letter(s[0]) && s[1] == ':')
+        {
+            s[wp++] = s[0];
+            s[wp++] = ':'; 
+            rp = 2;
+            if (rp < len && is_sep(s[rp]))
+            {
+                s[wp++] = '/';
+                rp++;
+                while (rp < len && is_sep(s[rp])) ++rp;
+            }
+            min_pos = wp;
+        }
+
+        // if root start '/'
+        else if (is_sep(s[0]))
+        {
+            s[wp++] = '/';
+            while (rp < len && is_sep(s[rp])) ++rp;
+            min_pos = wp;
+        }
+
+        std::cout << "min pos: " << min_pos << "\n";
+
+        while (rp < len)
+        {
+            // skip all '/'
+            while (rp < len && is_sep(s[rp]) ) ++rp;
+
+            if (rp >= len)
+            {
+                break;
+            }
+
+            seg_start = rp;
+            
+            // идём, пока не встерится сепаратор. всё, что между - это названия каталога
+            while (rp < len && !is_sep(s[rp]) ) ++rp;
+            
+            // длина названия каталога
+            seg_len = rp - seg_start;
+            
+            // std::cout << s.sub_string(seg_start, rp).c_str() << "\n";
+
+            if (seg_len == 1)
+            {
+                // если точка - значит каталог текущий, пропускаем
+                if (s[seg_start] == '.')
+                {
+                    continue;
+                }
+            }
+
+            if (seg_len == 2)
+            {
+                if (s.starts_with(seg_start, ".."))
+                {
+                    // если указатель записи больше минимальной позиции, куда можно записывать и предыдущий сегмент не '..'
+                    if (wp > min_pos && !last_dotdot(s, wp))
+                    {
+                        std::size_t i = wp;
+                        // идём назад, пока не втретится сепаратор - начала предыдущего сегмента, который пропускается
+                        while (i > 0 && !is_sep(s[i - 1])) --i;
+                        wp =
+                            (i <= min_pos) ? min_pos : i - 1;
+                    }
+                    // если минимальная позиция равна нулю, значит нужно сохранить '..' поскольку нет контекста, куда идти назад
+                    else if (min_pos == 0)
+                    {
+                        if (wp > 0)
+                        {
+                            s[wp++] = '/';
+                        }
+                        s[wp++] = '.';
+                        s[wp++] = '.';
+                    }
+                    continue;
+                }
+            }
+
+            if (wp > min_pos && !is_sep(s[wp - 1]))
+            {
+                s[wp++] = '/';
+            }
+
+            for (std::size_t i = 0; i < seg_len; ++i)
+            {
+                s[wp++] = s[seg_start + i];
+            }
+
+        }
+
+        if (wp == 0)
+        {
+            s.set_length(1);
+            s[0] = '.';
+        }
+        else
+        {
+            s.set_length(wp);
+        }
+
+        return s;
+    }
+
+    tc::string normalized(const tc::string& path, tca::allocator* alloc) {
+        tc::string new_path(path.c_str(), alloc);
+        normalize(new_path);
+        return new_path;
+    }
+
+} //namespace file_util
+} //namespace tc
+
+namespace tc
+{
+
+    file::file(tca::allocator* alloc) :
+        m_path(alloc)
+    {
+    }
+
+    file::file(const char* path, tca::allocator* alloc) :
+        file(alloc)
+    {
+        std::size_t len
+            = std::strlen(path);
+        
+        m_path.set_length(len);
+        
+        std::memcpy(m_path.c_str(), path, len);
+    }
+
+    file::file(const tc::string& path, tca::allocator* alloc) :
+        file(path.c_str(), alloc)
+    {
     }
     
-    file::file(const file& f) {
-        std::memcpy(_path, f._path, sizeof(_path));
+    file::file(const file& f) :
+        m_path(f.m_path)    
+    {
     }
     
-    file::file(file&& f) {
-        std::memcpy(_path, f._path, sizeof(_path));
-      	f._path[0] = '\0';
+    file::file(file&& f) :
+        m_path(std::move(f.m_path))
+    {
     }
     
     file& file::operator= (const file& f) {
         if (&f != this)
-            std::memcpy(_path, f._path, sizeof(_path));
+        {
+            m_path = f.m_path;
+        }
         return *this;
     }
     
     file& file::operator= (file&& f) {
         if (&f != this)
         {
-            std::memcpy(_path, f._path, sizeof(_path));
-            f._path[0] = '\0';
+            m_path = std::move(f.m_path);
         }
         return *this;
     }
@@ -2663,130 +2932,125 @@ namespace tc
     }
     
     bool file::is_file() const {
-        if (_path[0] == '\0')
+        if (m_path.is_empty())
             return false;
-        return filesystem::is_file(_path);
+        return filesystem::is_file(m_path.c_str());
     }
 
     bool file::exists() const {
-        if (_path[0] == '\0')
+        if (m_path.is_empty())
             return filesystem::exists(".");
-        return filesystem::exists(_path);
+        return filesystem::exists(m_path.c_str());
     }
 
     bool file::is_dir() const {
-        if (_path[0] == '\0')
+        if (m_path.is_empty())
             return filesystem::is_dir(".");
-        return filesystem::is_dir(_path);
+        return filesystem::is_dir(m_path.c_str());
     }
 
     bool file::mkdir() {
-        if (_path[0] == '\0')
+        if (m_path.is_empty())
             return true;
-        return filesystem::mkdir(_path);
+        return filesystem::mkdir(m_path.c_str());
     }
 
     bool file::mkdirs() {
-        if (_path[0] == '\0')
+        if (m_path.is_empty())
             return true;
-        return filesystem::mkdirs(_path);
+        return filesystem::mkdirs(m_path.c_str());
     }
 
     std::uintmax_t file::length() const {
-        return filesystem::length(_path);
+        return filesystem::length(m_path.c_str());
     }
 
     timepoint file::last_modified() const {
-        return filesystem::last_modified(_path);
+        return filesystem::last_modified(m_path.c_str());
     }
 
     bool file::set_last_modified(uint64_t ms) {
-        return filesystem::set_last_modified(_path, ms);   
+        return filesystem::set_last_modified(m_path.c_str(), ms);   
     }
 
     bool file::is_absolute_path() const {
-        return filesystem::is_absolute(_path);
+        return filesystem::is_absolute(m_path.c_str());
     }
 
     bool file::create_new_file() {
-        return filesystem::create_new_file(_path);
+        return filesystem::create_new_file(m_path.c_str());
     }
 
     bool file::remove() {
-        return filesystem::remove(_path);
+        return filesystem::remove(m_path.c_str());
     }
 
     bool file::rename_to(const char* new_name) {
-        return filesystem::rename_to(_path, new_name);
+        return filesystem::rename_to(m_path.c_str(), new_name);
     }
 
     bool file::can_execute() const {
-        return filesystem::can_execute(_path);
+        return filesystem::can_execute(m_path.c_str());
     }
 
     bool file::can_read() const {
-        return filesystem::can_read(_path);
+        return filesystem::can_read(m_path.c_str());
     }
 
     bool file::can_write() const {
-        return filesystem::can_write(_path);
+        return filesystem::can_write(m_path.c_str());
     }
 
     bool file::set_executable(bool on_off) {
-        return filesystem::set_executable(_path, on_off);
+        return filesystem::set_executable(m_path.c_str(), on_off);
     }
 
     bool file::set_readable(bool on_off) {
-        return filesystem::set_readable(_path, on_off);
+        return filesystem::set_readable(m_path.c_str(), on_off);
     }
 
     bool file::set_writable(bool on_off) {
-        return filesystem::set_writable(_path, on_off);
+        return filesystem::set_writable(m_path.c_str(), on_off);
     }
 
     const char* file::c_str() const {
-        return _path;
+        return m_path.c_str();
     }
 
     tc::string file::get_name(tca::allocator* alloc) const {
-        tc::string str_path(alloc);
-     
-        // Временный буфер для нормализованного пути.
-        char path[sizeof(_path)];
-        std::memcpy(path, _path, sizeof(path));
-        filesystem::normalize_path(path);
+        std::size_t i = m_path.length();
 
-        // Поиск индекса, откуда начинается название файла
-        const std::size_t len = std::strlen(path);
-        std::size_t idx = 0;
-        for (std::size_t i = len; i > 0; ) {
+        std::size_t start_idx = 0;
+        while (i > 0)
+        {
             --i;
-            if (filesystem::is_separator(path[i]))
+            if (filesystem::is_separator(m_path[i]))
             {
-                idx = i + 1;
-                break;    
+                start_idx = i + 1;
+                break;
             }
         }
 
-        assert(len >= idx);
-        str_path.append(path + idx, len - idx);
-
-        return tc::string(std::move(str_path));
+        return m_path.sub_string(start_idx, m_path.length(), alloc);
     }
 
-    array<file> file::list_files(const file_filter& filter, tca::allocator* allocator) const {
+    file file::normalized() const {
+        tc::file tmp = *this;
+        file_util::normalize(tmp.m_path);
+        return tmp;
+    }
 
-        const char* path = _path[0] != '\0' ? _path : ".";
+    array<file> file::list_files(const file_filter& filter, tca::allocator* alloc) const {
+        const char* path = !m_path.is_empty() ? m_path.c_str() : ".";
 
         std::size_t count_files = filesystem::count_files_in_directory(path, filter);
         
-        array<file> files(count_files, allocator);
+        array<file> files(count_files, alloc);
 
         directory_iterator begin(path);
         directory_iterator end;
 
         std::size_t i = 0;
-        char path_buf[filesystem::MAX_LENGTH_PATH];
         while (begin != end) {
             
             directory_entry entry   = *begin;
@@ -2794,11 +3058,7 @@ namespace tc
             
             if (filter.apply(entry.get_name(), path_length))
             {
-                if (_path[0] != '\0')
-                    std::snprintf(path_buf, sizeof(path_buf), "%s/%s", path, entry.get_name());
-                else
-                    std::snprintf(path_buf, sizeof(path_buf), "%s", entry.get_name());
-                files[i++]  = file(path_buf);
+                files[i++] = file(entry.get_name(), alloc);
             }
             
             ++begin;
@@ -2807,68 +3067,57 @@ namespace tc
         return array<file>(std::move(files));
     }
 
-    /*static*/ file file::runtime_path() {
+    /*static*/ file file::runtime_path(tca::allocator* alloc) {
         char buf[filesystem::MAX_LENGTH_PATH];
-        std::size_t sz = filesystem::runtime_path(buf, sizeof(buf));
-        return file(buf, sz);
+        filesystem::runtime_path(buf, sizeof(buf));
+        return file(buf, alloc);
     }
 
-    /*static*/ file file::make(const char* format, ...) {
-        va_list args;
-        char buf[filesystem::MAX_LENGTH_PATH];
-        
-        va_start(args, format);
-        std::vsnprintf(buf, sizeof(buf), format, args);
-        va_end(args);
-        
-        return file(buf);
+    /*static*/ char file::path_separator() {
+    #ifdef JSTD_OS_WINDOWS
+        return '\\';
+    #else
+        return '/';
+    #endif
     }
 
-    /*static*/ file file::make_absolute(const char* format, ...) {
-        char rt_path[filesystem::MAX_LENGTH_PATH];
-        std::size_t len = filesystem::runtime_path(rt_path, sizeof(rt_path));
-        
-        if (len + 1 > (int) sizeof(rt_path))
-            throw_except<illegal_state_exception>("buffer is small!");
-        
-        rt_path[len++] = filesystem::FILE_SEPARATOR;
-        
-        assert(sizeof(rt_path) >= len);
-        std::size_t free_space = sizeof(rt_path) - len;
-        
+    file file::get_parent(tca::allocator* alloc) const {
+        file tmp(alloc);
+        tmp.m_path = file_util::normalized(m_path, alloc);
+
+        tc::string& path    = tmp.m_path;
+        std::size_t len     = path.length();
+        std::size_t i       = len;
+        std::size_t min_i   = file_util::is_root(path);
+
+        // std::cout << "root size: " << min_i << "\n";
+
+        if (len == 1 && path[0] == '.')
         {
-            va_list args;
-            va_start(args, format);
-            std::vsnprintf(rt_path + len, free_space, format, args);
-            va_end(args);
+            path = string("..", alloc);
+            return tmp;
         }
-        
-        return file(rt_path);
-    }
 
-    file file::get_parent() const {
-        char parent_path_buf[filesystem::MAX_LENGTH_PATH];
-        filesystem::get_parent(_path, parent_path_buf, sizeof(parent_path_buf));
-        return file(parent_path_buf);
+        while (i > min_i && !file_util::is_sep(path[i - 1])) --i;
+        if (i > 0)
+        {
+            --i;
+            path.set_length(i < min_i ? min_i : i);
+        }
+        else
+        {
+            path = string(".", alloc);
+        }
+
+        return tmp;
     }
 
     std::size_t file::hashcode() const {
-        return objects::hashcode(_path, _path + std::strlen(_path), hash_for<char>());
-    }
-
-    file file::plus(const file& f) const {
-        char buf[io::constants::MAX_LENGTH_PATH];
-        std::snprintf(buf, sizeof(buf), "%s/%s", _path, f._path);
-        return file(buf);
+        return m_path.hashcode();
     }
 
     bool file::equals(const file& f) const {
-        const char* p1 = _path;
-        const char* p2 = f._path;
-        while (*p1 && *p2)
-            if (*(p1++) != *(p2++))
-                return false;
-        return true;
+        return m_path.equals(f.m_path);
     }
 }
 
@@ -2897,7 +3146,7 @@ namespace tc
      * 
      */
     static std::size_t normlen(const char* path, std::size_t len) {
-        return len != fs::npos() ? len : std::strlen(path);
+        return len != npos() ? len : std::strlen(path);
     }
 
     /**
@@ -2954,61 +3203,7 @@ namespace tc
     /**
      * 
      */
-    std::size_t fs::normalize_path(char path[], std::size_t path_length) {
-        path_length = remove_double_separators(path, normlen(path, path_length));
-        std::size_t wp = 0;
-        std::size_t rp = 0;
-
-        const std::size_t plen = path_length;
-
-        while (rp < plen)
-        {
-            if (rp != 0 && (rp + 1 < plen) && path[rp] == '.' && is_separator(path[rp + 1]))
-            {
-                ++rp;
-                if (wp > 0 && is_separator(path[wp - 1]))
-                    --wp;
-                continue;
-            }
-            //  C:/user/folder/../test
-            else if ((rp + 2) < plen)
-            {
-                if (path[rp] == '.' && path[rp + 1] == '.' && is_separator(path[rp + 2]))
-                {
-                    rp += 3;
-                    if (wp > 0)
-                    {
-                        --wp;
-                        while (wp > 0 && !is_separator(path[wp - 1]))
-                            --wp;
-                    }
-                    continue;
-                }
-            }
-         
-            path[wp++] = path[rp++];
-        }
-        path[wp] = '\0';
-        return wp;
-    }
-    
-    #if 0
-    /**
-     * Заменяет все разделители на константу зависящую от системы.
-     * @see filesystem::FILE_SEPARATOR
-     */
-    static void replace_separators_to_system_separators(char path[], std::size_t path_length) {
-        for (std::size_t i = 0; i < path_length; ++i) {
-            if (fs::is_separator(path[i]))
-                path[i] = filesystem::FILE_SEPARATOR;
-        }
-    }
-    #endif
-
-    /**
-     * 
-     */
-    std::size_t get_parent_from_absolute(char path[], std::size_t path_length = filesystem::npos()) {
+    std::size_t get_parent_from_absolute(char path[], std::size_t path_length = npos()) {
         path_length = normlen(path, path_length);
         for (std::size_t i = path_length; i > 0; )
         {
@@ -3021,35 +3216,6 @@ namespace tc
         return 0;
     }
     
-    /**
-     * 
-     */
-    std::size_t fs::get_parent(const char* path, char out_path[], std::size_t buf_size) {
-        if (buf_size == 0) return 0;
-        
-        std::size_t len = std::strlen(path);
-        
-        //Вычисляем максимальную длину выходной строки, с учётом 0-терминатора.
-        std::size_t max_path_size    = math::min(buf_size - 1, len);
-        
-        if (max_path_size == 0)
-        {
-            out_path[0] = '\0';
-            return 0;
-        }
-
-        //Путь в буфер
-        std::memcpy(out_path, path, max_path_size);
-        
-        //Добавляем 0-териминатор
-        out_path[max_path_size] = '\0';
-        
-        //Нормализация пути, для удаления мусора (/////, ./././)
-        len = fs::normalize_path(out_path);
-        
-        return get_parent_from_absolute(out_path, len);
-    }
-
     bool fs::mkdirs(const char* path)
     {
         std::size_t len = std::strlen(path);
@@ -3118,24 +3284,36 @@ namespace tc
         return get_access(path, CAN_EXECUTE);
     }
     
-    bool filesystem::can_read(const char* path) {
+    bool fs::can_read(const char* path) {
         return get_access(path, CAN_READ);
     }
     
-    bool filesystem::can_write(const char* path) {
+    bool fs::can_write(const char* path) {
         return get_access(path, CAN_WRITE);
     }
 
-    bool filesystem::set_executable(const char* path, bool on_off) {
+    bool fs::set_executable(const char* path, bool on_off) {
         return set_access(path, CAN_EXECUTE, on_off);
     }
 
-    bool filesystem::set_readable(const char* path, bool on_off) {
+    bool fs::set_readable(const char* path, bool on_off) {
         return set_access(path, CAN_READ, on_off);
     }
     
-    bool filesystem::set_writable(const char* path, bool on_off) {
+    bool fs::set_writable(const char* path, bool on_off) {
         return set_access(path, CAN_WRITE, on_off);
+    }
+
+    error_code fs::close(FILE* handle) {
+        if (fclose(handle) != 0)
+            return error_code(errno, generic_category());
+        return error_code();
+    }
+
+    error_code fs::flush(FILE* handle) {
+        if (fflush(handle) != 0)
+            return error_code(errno, generic_category());
+        return error_code();
     }
 }
 
@@ -3223,10 +3401,10 @@ namespace tc
             --i;
             if (rbuf[i] == '/') {
                 rbuf[i] = '0';
-                return (std::size_t) i;
+                return static_cast<std::size_t>(i);
             }
         }
-        return (std::size_t) len;  
+        return static_cast<std::size_t>(len);  
     }
 
     bool fs::is_absolute(const char* path) {
@@ -3279,7 +3457,7 @@ namespace tc
 		
         struct timespec& sTime = filestat.st_mtim;
         
-        return (timepoint) ( (sTime.tv_nsec / 1000000) + (sTime.tv_sec * 1000) );
+        return static_cast<timepoint>( (sTime.tv_nsec / 1000000) + (sTime.tv_sec * 1000) );
     }
 
     bool fs::set_last_modified(const char* path, timepoint ms_time) {
@@ -3289,11 +3467,11 @@ namespace tc
         struct stat fstat;
         init_stat(path, &fstat);
         
-        utimbuf timeBuf;
-        timeBuf.actime  = fstat.st_atim.tv_sec;
-        timeBuf.modtime = ms_time / 1000;  //ms to sec
+        utimbuf time_buf;
+        time_buf.actime  = fstat.st_atim.tv_sec;
+        time_buf.modtime = static_cast<std::time_t>(ms_time / 1000);  //ms to sec
         
-        if (utime(path, &timeBuf) != 0)
+        if (utime(path, &time_buf) != 0)
             throw_error();
         
         return true;
@@ -3495,7 +3673,7 @@ namespace tc
     static void throw_error() {
         DWORD lastErr = GetLastError();
         assert(lastErr != ERROR_SUCCESS);
-        internal::io::throw_error_code(error_code(lastErr, system_category()));
+        internal::io::throw_error_code(error_code(static_cast<int>(lastErr), system_category()));
     }
     
     static std::size_t wchar_to_char(const wchar_t* wstr, std::size_t wstrlen, char str[], std::size_t strlen) {
@@ -3518,7 +3696,9 @@ namespace tc
         
         // GetModuleFileNameW
         wchar_t wbuf[io::constants::MAX_LENGTH_PATH];
-        std::size_t len = (std::size_t) GetModuleFileNameW(NULL, wbuf, (DWORD) io::constants::MAX_LENGTH_PATH);
+        std::size_t len = static_cast<std::size_t>(
+            GetModuleFileNameW(NULL, wbuf, static_cast<DWORD>(io::constants::MAX_LENGTH_PATH))
+        );
         
         //Удаление имени исполняемого файла
         for (std::size_t i = len; i > 0; )
@@ -3623,7 +3803,7 @@ namespace tc
 		time.LowPart    = lastModified.dwLowDateTime;
 		time.HighPart   = lastModified.dwHighDateTime;
 
-		return (timepoint) ((time.QuadPart / 10000) - 11644473600000U);
+		return static_cast<timepoint>((time.QuadPart / 10000) - 11644473600000U);
     }
 
     bool fs::set_last_modified(const char* path, timepoint ms_time) {
@@ -3651,8 +3831,8 @@ namespace tc
         ULONGLONG fileTime  = (ms_time * 10000ULL) + 116444736000000000ULL; 
         
         FILETIME ft;
-        ft.dwLowDateTime    = (DWORD) (fileTime);
-        ft.dwHighDateTime   = (DWORD) (fileTime >> 32);
+        ft.dwLowDateTime    = static_cast<DWORD>(fileTime);
+        ft.dwHighDateTime   = static_cast<DWORD>(fileTime >> 32);
         
         BOOL result = SetFileTime(
             hFile,
@@ -3786,7 +3966,7 @@ namespace tc
         unsigned int new_mode = on_off ? 
                                         (filestat.st_mode | mode) : (~mode & filestat.st_mode);
         
-        if (_wchmod(wbuf, (int) new_mode) != 0)
+        if (_wchmod(wbuf, static_cast<int>(new_mode)) != 0)
             throw_error();
         
         return true;
@@ -3809,18 +3989,6 @@ namespace tc
         }
         
         return handle;
-    }
-
-    error_code fs::close(FILE* handle) {
-        if (fclose(handle) != 0)
-            return error_code(errno, generic_category());
-        return error_code();
-    }
-
-    error_code fs::flush(FILE* handle) {
-        if (fflush(handle) != 0)
-            return error_code(errno, generic_category());
-        return error_code();
     }
 
     int fs::open_fd(const char* path, int oflags, int pmode) {
@@ -3866,7 +4034,7 @@ namespace tc
 
             //TODO: этот кусок говна нужен только потому, что винде нужен шаблон. 
             //Если просто передать "C:\\" -- то эта чёртова система не поймёт, что нужны все папки в указанной директории.
-            wbuf[len++] = (wchar_t) filesystem::FILE_SEPARATOR;
+            wbuf[len++] = static_cast<wchar_t>(filesystem::FILE_SEPARATOR);
             wbuf[len++] = L'*';
             wbuf[len]   = 0;
 
@@ -3956,10 +4124,7 @@ namespace tc
 #include <tc/internal/memory.hpp>
 #include <cstddef>
 #include <cstdint>
-
-#include <iostream>
 #include <cstdio>
-
 
 namespace tca
 {
@@ -4372,7 +4537,7 @@ namespace tca
         
         uintptr_t  user_ptr     = reinterpret_cast<uintptr_t>(p);
         uintptr_t  fallback_ptr = user_ptr - sizeof(fallback_t);
-        fallback_t      fallback     = *reinterpret_cast<fallback_t*>(fallback_ptr);
+        fallback_t fallback     = *reinterpret_cast<fallback_t*>(fallback_ptr);
 
         memblock* block = reinterpret_cast<memblock*>(user_ptr - fallback);
 
@@ -4496,7 +4661,13 @@ namespace tc
     }
 
     ibstream::ibstream(istream* stream, std::size_t buf_size, tca::allocator* allocator) : ibstream() {
-        char* data = (char*) allocator->allocate_align(buf_size, alignof(char));
+        char* data = static_cast<char*>(
+            allocator->allocate_align(buf_size, alignof(char))
+        );
+        if (!data)
+        {
+            throw_except<out_of_memory_error>("out of memory");
+        }
         m_allocator  = allocator;
         m_buffer     = data;
         m_capacity   = buf_size;
@@ -4710,7 +4881,7 @@ namespace tc
     }
     
     ifstream::ifstream(ifstream&& stream) : istream(), m_handle(stream.m_handle) {
-        stream.m_handle      = nullptr;
+        stream.m_handle = nullptr;
     }
     
     ifstream& ifstream::operator= (ifstream&& stream) {
@@ -4789,10 +4960,19 @@ namespace tc {
     }
 
     image::image(int width, int height, int channels, tca::allocator* allocator) : image(allocator) {
-        unsigned char* pixels = reinterpret_cast<unsigned char*>(allocator->allocate_align((width * height * channels), alignof(unsigned char)));
+        std::size_t w = static_cast<std::size_t>(width);
+        std::size_t h = static_cast<std::size_t>(height);
+        std::size_t c = static_cast<std::size_t>(channels);
+        
+        unsigned char* pixels = static_cast<unsigned char*>(
+            allocator->allocate_align(w * h * c, alignof(unsigned char))
+        );
+        
         if (!pixels)
             throw_except<out_of_memory_error>("out of memory");
-        std::memset(pixels, 0, (width * height * channels));
+        
+        std::memset(pixels, 0, (w * h * c));
+        
         m_pixels    = pixels;
         m_width     = width;
         m_height    = height;
@@ -4809,12 +4989,17 @@ namespace tc {
     image::image(const image& img) : image(img.m_allocator) {
         if (img.m_pixels)
         {
-            std::size_t len = static_cast<std::size_t>(img.m_width * img.m_height * img.m_channels);
+            std::size_t w = static_cast<std::size_t>(img.m_width);
+            std::size_t h = static_cast<std::size_t>(img.m_height);
+            std::size_t c = static_cast<std::size_t>(img.m_channels);
             
-            unsigned char* pixels = (unsigned char*) m_allocator->allocate_align(len, alignof(char));
+            unsigned char* pixels = static_cast<unsigned char*>(
+                m_allocator->allocate_align(w * h * c, alignof(char))
+            );
+            
             if (!pixels)
                 throw_except<out_of_memory_error>("out of memory");
-            std::memcpy(pixels, img.m_pixels, len);
+            std::memcpy(pixels, img.m_pixels, w * h * c);
             
             m_pixels    = pixels;
             m_width     = img.m_width;
@@ -4829,11 +5014,18 @@ namespace tc {
             
             if (img.m_pixels)
             {
-                std::size_t len = static_cast<std::size_t>(img.m_width * img.m_height * img.m_channels);
-                pixels = (unsigned char*) m_allocator->allocate_align(len, alignof(char));
+                std::size_t w = static_cast<std::size_t>(img.m_width);
+                std::size_t h = static_cast<std::size_t>(img.m_height);
+                std::size_t c = static_cast<std::size_t>(img.m_channels);
+                
+                pixels = static_cast<unsigned char*>(
+                    m_allocator->allocate_align(w * h * c, alignof(char))
+                );
+                
                 if (!pixels)
                     throw_except<out_of_memory_error>("out of memory");
-                std::memcpy(pixels, img.m_pixels, len);
+                
+                std::memcpy(pixels, img.m_pixels, w * h * c);
             }
 
             if (m_pixels)
@@ -4932,7 +5124,7 @@ namespace tc {
      */
     void image::set_pixel(int x, int y, const pixel& p) {
         JSTD_DEBUG_CODE(
-            if (x < 0 || x >= m_width) throw_except<index_out_of_bound_exception>("x %i >= width %i", x, m_width);
+            if (x < 0 || x >= m_width)  throw_except<index_out_of_bound_exception>("x %i >= width %i", x, m_width);
             if (y < 0 || y >= m_height) throw_except<index_out_of_bound_exception>("y %i >= width %i", y, m_height);
         );
         int idx = (x + y * m_width) * m_channels;
@@ -5087,8 +5279,47 @@ static void* tc_malloc(std::size_t sz);
 static void* tc_realloc(void* p, std::size_t sz);
 static void  tc_free(void* ptr);
 
+/*
+    I would really prefer not to suppress warnings,
+    but since 'stb' is not my library, I cannot fix all the compiler warnings. 
+    Therefore, I will simply suppress them.
+*/
+
+#if defined(__clang__)
+# pragma clang diagnostic push
+# pragma clang diagnostic ignored "-Weverything"
+#elif defined(__GNUC__)
+# pragma GCC diagnostic push
+# pragma GCC diagnostic ignored "-Wall"
+# pragma GCC diagnostic ignored "-Wextra"
+# pragma GCC diagnostic ignored "-Wpedantic"
+# pragma GCC diagnostic ignored "-Wold-style-cast"
+# pragma GCC diagnostic ignored "-Wsign-conversion"
+# pragma GCC diagnostic ignored "-Wconversion"
+# pragma GCC diagnostic ignored "-Wdouble-promotion"
+# pragma GCC diagnostic ignored "-Wfloat-equal"
+# pragma GCC diagnostic ignored "-Wunused-parameter"
+# pragma GCC diagnostic ignored "-Wunused-function"
+# pragma GCC diagnostic ignored "-Wcast-qual"
+# pragma GCC diagnostic ignored "-Wcast-align"
+# pragma GCC diagnostic ignored "-Wshadow"
+# pragma GCC diagnostic ignored "-Wmissing-field-initializers"
+# pragma GCC diagnostic ignored "-Wimplicit-fallthrough"
+# pragma GCC diagnostic ignored "-Wunused-but-set-variable"
+#elif defined(_MSC_VER)
+# pragma warning(push, 0)
+#endif
+
 #include <tc/internal/cpp/lang/utils/images/stb_image.h>
 #include <tc/internal/cpp/lang/utils/images/stb_image_write.h>
+
+#if defined(__clang__)
+# pragma clang diagnostic pop
+#elif defined(__GNUC__)
+# pragma GCC diagnostic pop
+#elif defined(_MSC_VER)
+# pragma warning(pop)
+#endif
 
 /**
  * Returns the singleton allocator instance used by STB libraries.
@@ -5276,7 +5507,7 @@ struct stream_wrapper {
     static void save_context(void* context, void* data, int size){
 		assert(size >= 0);
         ostream* out = reinterpret_cast<ostream*>(context);
-        out->write(reinterpret_cast<const char*>(data), (std::size_t) size);
+        out->write(reinterpret_cast<const char*>(data), static_cast<std::size_t>(size));
 	}
 
     void write_image(const file& file, const image& img, const char* ext) {
@@ -5390,7 +5621,10 @@ namespace tc {
         for (std::size_t i = 0; i < len; ++i)
         {
             const image& img = images[i];
-            mem_size = std::max<std::size_t>(mem_size, (std::size_t) (img.get_width() * img.get_height() * img.get_channels()));
+            mem_size = std::max(
+                mem_size,
+                static_cast<std::size_t>(img.get_width() * img.get_height() * img.get_channels())
+            );
         }
         return mem_size;
     }
@@ -5421,10 +5655,18 @@ namespace tc {
 
     image image_packer::pack(int scale_factor, int out_image_channels) {
         JSTD_DEBUG_CODE (
-            if (scale_factor <= 0)           throw_except<illegal_argument_exception>("scale_factor %li is illegal", (long int) scale_factor);
-            if (m_allocator == nullptr)      throw_except<illegal_state_exception>("m_allocator must be != null");
+            if (scale_factor <= 0)
+            {
+                throw_except<illegal_argument_exception>("scale_factor %i is illegal", scale_factor);
+            }
+            if (m_allocator == nullptr)
+            {
+                throw_except<illegal_state_exception>("m_allocator must be != null");
+            }
             if (out_image_channels <= 0 || out_image_channels > 4)
-                throw_except<illegal_argument_exception>("out_image_channels %li is illegal", (long int) scale_factor);
+            {
+                throw_except<illegal_argument_exception>("out_image_channels %i is illegal", scale_factor);
+            }
         );
             
         if (!m_root) create_tree();
@@ -5688,7 +5930,7 @@ namespace texturing
             throw_except<illegal_state_exception>("allocator must be != null");
         
         if (w < 0 || h < 0)
-            throw_except<illegal_argument_exception>("Width or height must be >= 0");
+            throw_except<illegal_argument_exception>("width or height must be >= 0");
 
         if (!is_leaf()){
 			node* n = m_left->put_image(w, h, imageID);
@@ -5913,7 +6155,7 @@ static void calc_weights(tc::array<float>& weights, float center, int start, int
         
         float weight = mitchel(dst);
 
-        weights[i]   = weight;
+        weights[static_cast<std::size_t>(i)] = weight;
         sum_weights += weight;
     }
 
@@ -5921,7 +6163,7 @@ static void calc_weights(tc::array<float>& weights, float center, int start, int
     {
         for (int i = 0; i < count; ++i)
         {
-        weights[i] /= sum_weights;
+            weights[static_cast<std::size_t>(i)] /= sum_weights;
         }
     }
 }
@@ -5986,12 +6228,12 @@ static void init_contribution(array_view<contribution>& contrib_param, int w_in,
                 static_cast<int>( math::ceil (center + xrad) ), 0, w_in - 1
             );
             
-            contribution& contrib = contrib_param[x];
+            contribution& contrib = contrib_param[static_cast<std::size_t>(x)];
 
-            int count         = end - start + 1;
+            int count        = end - start + 1;
             contrib.start    = start;
             contrib.end      = end;
-            contrib.weights  = array<float>(count, alloc);
+            contrib.weights  = array<float>(static_cast<std::size_t>(count), alloc);
 
             // Calculate actual weights for all contributing input pixels
             calc_weights(contrib.weights, center, start, count, wscale);
@@ -6069,16 +6311,16 @@ static void init_contribution(array_view<contribution>& contrib_param, int w_in,
  *      calc_weights
  */
 int resize_image(const unsigned char* in, int w_in, int h_in, unsigned char* out, int w_out, int h_out, int channels, tca::allocator* alloc) {
-    tc::array_view<const unsigned char>  input (in, static_cast<std::size_t> (w_in * h_in * channels));
+    tc::array_view<const unsigned char>  input (in, static_cast<std::size_t>(w_in * h_in * channels));
     tc::array_view<unsigned char>        output(out, static_cast<std::size_t>(w_out * h_out * channels));
     
-    tc::array<float> tmp (w_out * h_in * channels, alloc);
+    tc::array<float> tmp (static_cast<std::size_t>(w_out * h_in * channels), alloc);
 
     // An attempt to reduce the number of selections. One large array is allocated that stores data for rows and columns.
-    tc::array<contribution> contributes(w_out + h_out, alloc);
+    tc::array<contribution> contributes(static_cast<std::size_t>(w_out + h_out), alloc);
     
-    tc::array_view<contribution> contrib_x (contributes.data(),  w_out);    
-    tc::array_view<contribution> contrib_y (contributes.data() + w_out, h_out);
+    tc::array_view<contribution> contrib_x (contributes.data(),  static_cast<std::size_t>(w_out));    
+    tc::array_view<contribution> contrib_y (contributes.data() + w_out, static_cast<std::size_t>(h_out));
 
     init_contribution(contrib_x, w_in, w_out, alloc);
     init_contribution(contrib_y, h_in, h_out, alloc);
@@ -6089,7 +6331,7 @@ int resize_image(const unsigned char* in, int w_in, int h_in, unsigned char* out
             for (int x = 0; x < w_out; ++x)
             {
                 int idx = (x + y * w_out) * channels;
-                contribution& contrib = contrib_x[x];
+                contribution& contrib = contrib_x[static_cast<std::size_t>(x)];
                 for (int c = 0; c < channels; ++c)
                 {
                     float result = 0;
@@ -6098,9 +6340,9 @@ int resize_image(const unsigned char* in, int w_in, int h_in, unsigned char* out
                     {
                         int from_x   = contrib.start + i;
                         int from_idx = (from_x + y * w_in) * channels;
-                        result += static_cast<float>(input[from_idx + c]) * contrib.weights[i];
+                        result += static_cast<float>(input[static_cast<std::size_t>(from_idx + c)]) * contrib.weights[static_cast<std::size_t>(i)];
                     }
-                    tmp[idx + c] = result;
+                    tmp[static_cast<std::size_t>(idx + c)] = result;
                 }
             }
         }
@@ -6112,7 +6354,7 @@ int resize_image(const unsigned char* in, int w_in, int h_in, unsigned char* out
             for (int y = 0; y < h_out; ++y)
             {
                 int idx = (x + y * w_out) * channels;
-                const contribution& contrib = contrib_y[y];
+                const contribution& contrib = contrib_y[static_cast<std::size_t>(y)];
                 for (int c = 0; c < channels; ++c)
                 {
                     float result = 0;
@@ -6121,9 +6363,9 @@ int resize_image(const unsigned char* in, int w_in, int h_in, unsigned char* out
                     {
                         int from_y   = contrib.start + i;
                         int from_idx = (x + from_y * w_out) * channels;
-                        result += tmp[from_idx + c] * contrib.weights[i];
+                        result += tmp[static_cast<std::size_t>(from_idx + c)] * contrib.weights[static_cast<std::size_t>(i)];
                     }
-                    output[idx + c] = static_cast<unsigned char>(math::round(math::clamp(result, 0.0f, 255.0f)));
+                    output[static_cast<std::size_t>(idx + c)] = static_cast<unsigned char>(math::round(math::clamp(result, 0.0f, 255.0f)));
                 }
             }
         }
@@ -6206,13 +6448,13 @@ int resize_image_alpha(const unsigned char* in, int w_in, int h_in, unsigned cha
     tc::array_view<const unsigned char>  input (in, static_cast<std::size_t> (w_in * h_in * channels));
     tc::array_view<unsigned char>        output(out, static_cast<std::size_t>(w_out * h_out * channels));
     
-    tc::array<float> tmp (w_out * h_in * channels, alloc);
+    tc::array<float> tmp (static_cast<std::size_t>(w_out * h_in * channels), alloc);
 
     // An attempt to reduce the number of selections. One large array is allocated that stores data for rows and columns.
-    tc::array<contribution> contributes(w_out + h_out, alloc);
+    tc::array<contribution> contributes(static_cast<std::size_t>(w_out + h_out), alloc);
     
-    tc::array_view<contribution> contrib_x (contributes.data(),         w_out);    
-    tc::array_view<contribution> contrib_y (contributes.data() + w_out, h_out);
+    tc::array_view<contribution> contrib_x (contributes.data(),         static_cast<std::size_t>(w_out));    
+    tc::array_view<contribution> contrib_y (contributes.data() + w_out, static_cast<std::size_t>(h_out));
 
     init_contribution(contrib_x, w_in, w_out, alloc);
     init_contribution(contrib_y, h_in, h_out, alloc);
@@ -6223,7 +6465,7 @@ int resize_image_alpha(const unsigned char* in, int w_in, int h_in, unsigned cha
             for (int x = 0; x < w_out; ++x)
             {
                 int idx = (x + y * w_out) * channels;
-                contribution& contrib = contrib_x[x];
+                contribution& contrib = contrib_x[static_cast<std::size_t>(x)];
                 for (int c = 0; c < channels; ++c)
                 {
                     float result = 0;
@@ -6232,18 +6474,18 @@ int resize_image_alpha(const unsigned char* in, int w_in, int h_in, unsigned cha
                     {
                         int from_x   = contrib.start + i;
                         int from_idx = (from_x + y * w_in) * channels;
-                        float pixel = static_cast<float>(input[from_idx + c]);
+                        float pixel = static_cast<float>(input[static_cast<std::size_t>(from_idx + c)]);
                         
                         if (alpha_index >= 0 && c != alpha_index)
                         {
-                            float a = static_cast<float>(input[from_idx + alpha_index]) / 255.0f;
+                            float a = static_cast<float>(input[static_cast<std::size_t>(from_idx + alpha_index)]) / 255.0f;
                             pixel *= a;
                         }
 
-                        result += pixel * contrib.weights[i];
+                        result += pixel * contrib.weights[static_cast<std::size_t>(i)];
 
                     }
-                    tmp[idx + c] = result;
+                    tmp[static_cast<std::size_t>(idx + c)] = result;
                 }
             }
         }
@@ -6255,7 +6497,7 @@ int resize_image_alpha(const unsigned char* in, int w_in, int h_in, unsigned cha
             for (int y = 0; y < h_out; ++y)
             {
                 int idx = (x + y * w_out) * channels;
-                const contribution& contrib = contrib_y[y];
+                const contribution& contrib = contrib_y[static_cast<std::size_t>(y)];
                 
                 float pixels[MAX_CHANNELS] = {0.0f};
                 for (int c = 0; c < channels; ++c)
@@ -6265,19 +6507,19 @@ int resize_image_alpha(const unsigned char* in, int w_in, int h_in, unsigned cha
                     {
                         int from_y   = contrib.start + i;
                         int from_idx = (x + from_y * w_out) * channels;
-                        pixels[c]   += tmp[from_idx + c] * contrib.weights[i];
+                        pixels[static_cast<std::size_t>(c)]   += tmp[static_cast<std::size_t>(from_idx + c)] * contrib.weights[static_cast<std::size_t>(i)];
                     }
                 }
                 
                 float alpha = 1.0f;
                 if (alpha_index >= 0)
                 {
-                    alpha = pixels[alpha_index] / 255.0f;
+                    alpha = pixels[static_cast<std::size_t>(alpha_index)] / 255.0f;
                 }
 
                 for (int c = 0; c < channels; ++c)
                 {
-                    float pixel = pixels[c];
+                    float pixel = pixels[static_cast<std::size_t>(c)];
                     if (alpha_index >= 0 && c != alpha_index)
                     {
                         if (alpha >= 0.001f)
@@ -6289,7 +6531,7 @@ int resize_image_alpha(const unsigned char* in, int w_in, int h_in, unsigned cha
                             pixel = 0.0f;
                         }
                     }
-                    output[idx + c] = static_cast<unsigned char>(math::round(math::clamp(pixel, 0.0f, 255.0f)));
+                    output[static_cast<std::size_t>(idx + c)] = static_cast<unsigned char>(math::round(math::clamp(pixel, 0.0f, 255.0f)));
                 }
                 
             }
@@ -6381,12 +6623,12 @@ namespace tc
 #if defined(_WIN32)
 #include <winsock2.h>
 #include <tc/internal/bsd_socket_errors.hpp>
-#define __VERSION22 MAKEWORD(2, 2)
-#define __VERSION20 MAKEWORD(2, 0)
+#define TC_VERSION22 MAKEWORD(2, 2)
+#define TC_VERSION20 MAKEWORD(2, 0)
 #endif//_WIN32
 
-
-namespace tc {
+namespace tc
+{
 
     /*static*/ bool inet_context::already_init = false;
     inet_context::inet_context() {
@@ -6400,9 +6642,9 @@ namespace tc {
     void init_inet() {
 #if defined(_WIN32)
         WSAData data;
-        int err = WSAStartup(__VERSION22, &data);
+        int err = WSAStartup(TC_VERSION22, &data);
         if (err != 0)
-            throw_except<socket_exception>("Windows socket initialize error: %s", bsd_socket::socket_error_string());
+            throw_except<socket_exception>("windows socket initialize error: %s", bsd_socket::socket_error_string());
 #endif
         if (inet_context::already_init)
             throw_except<illegal_state_exception>("inet_contex already initialized!");
@@ -6508,57 +6750,63 @@ namespace tc
 #endif
     }
 
-
-    /*static*/ const inet_family inet_family::NONE = {0};
-    /*static*/ const inet_family inet_family::IPV4(AF_INET);
-    /*static*/ const inet_family inet_family::IPV6(AF_INET6);
-
-    inet_address::inet_address() : IPv4(), family(inet_family::IPV4) {
+    inet_address::inet_address() : inet_address(inet_family::ipv4) {
         
-        std::memset(m_data_buffer, 0, sizeof(m_data_buffer));
+    }
+
+    inet_address::inet_address(inet_family::einet_family family) :
+        m_family(family)
+    {
+        if (m_family == inet_family::ipv4)
+        {
+            std::memset(m_addr.v4, 0, sizeof(m_addr.v4));
+        }
+        else if (m_family == inet_family::ipv6)
+        {
+            std::memset(m_addr.v6, 0, sizeof(m_addr.v6));
+        }
         m_host_name[0] = '\0';
     }
 
-    inet_address::inet_address(inet_family family) : inet_address() {
-        this->family = family;
-    }
-
-    inet_address::inet_address(const inet_address& addr) : IPv4(), family(addr.family) {
-        
-        std::memcpy(m_host_name, addr.m_host_name, sizeof(addr.m_host_name));
-        std::memcpy(m_data_buffer, addr.m_data_buffer, sizeof(addr.m_data_buffer));
+    inet_address::inet_address(const inet_address& addr) :
+        m_family(addr.m_family)
+    {
+        if (m_family == inet_family::ipv4)
+        {
+            std::memcpy(m_addr.v4, addr.m_addr.v4, sizeof(m_addr.v4));
+        }
+        else if (m_family == inet_family::ipv6)
+        {
+            std::memcpy(m_addr.v6, addr.m_addr.v6, sizeof(m_addr.v6));
+        }
+        std::memcpy(m_host_name, addr.m_host_name, sizeof(m_host_name));
     }
     
-    inet_address::inet_address(inet_address&& addr) : IPv4(), family(addr.family) {
-        
-        std::memcpy(m_host_name, addr.m_host_name, sizeof(addr.m_host_name));
-        std::memcpy(m_data_buffer, addr.m_data_buffer, sizeof(addr.m_data_buffer));
+    inet_address::inet_address(inet_address&& addr) :
+        inet_address(addr)
+    {
     }
 
     inet_address& inet_address::operator= (const inet_address& addr) {
-        
         if (&addr != this){
-            std::memcpy(m_host_name, addr.m_host_name, sizeof(addr.m_host_name));
-            std::memcpy(m_data_buffer, addr.m_data_buffer, sizeof(addr.m_data_buffer));
-            family = addr.family;
+            if (m_family == inet_family::ipv4)
+            {
+                std::memcpy(m_addr.v4, addr.m_addr.v4, sizeof(m_addr.v4));
+            }
+            else if (m_family == inet_family::ipv6)
+            {
+                std::memcpy(m_addr.v6, addr.m_addr.v6, sizeof(m_addr.v6));
+            }
+            std::memcpy(m_host_name, addr.m_host_name, sizeof(m_host_name));
         }
         return *this;
     }
     
     inet_address& inet_address::operator= (inet_address&& addr) {
-        
-        if (&addr != this)
-        {
-            std::memcpy(m_host_name, addr.m_host_name, sizeof(addr.m_host_name));
-            std::memcpy(m_data_buffer, addr.m_data_buffer, sizeof(addr.m_data_buffer));
-            family = addr.family;
-        }
-
-        return *this;
+        return (*this) = addr;
     }
 
     inet_address::~inet_address() {
-        
     }
 
     bool contains(const char* str, char c) {
@@ -6577,17 +6825,17 @@ namespace tc
         
         if (contains(ip, '.'))
         {
-            family = inet_family::IPV4;
+            m_family = inet_family::ipv4;
             (*this) = parse_IPv4(ip);
         }
         else if(contains(ip, ':'))
         {
-            family = inet_family::IPV6;
+            m_family = inet_family::ipv6;
             (*this) = parse_IPv6(ip);
         }
         else
         {
-            throw_except<illegal_state_exception>("Illegal address: %s", ip);
+            throw_except<illegal_state_exception>("illegal address: %s", ip);
         }
     }
 
@@ -6595,10 +6843,9 @@ namespace tc
         if (bufsize < 4)
             throw_except<illegal_argument_exception>("bufsize must be >= 4");
         
-        inet_address ip4;
-        ip4.family = inet_family::IPV4;
+        inet_address ip4(inet_family::ipv4);
         for (std::size_t i = 0; i < 4; ++i)
-            ip4.IPv4.m_byte_view[i] = (uint8_t) buf[i];
+            ip4.m_addr.v4[i] = static_cast<uint8_t>(buf[i]);
         
         return ip4;
     }
@@ -6607,10 +6854,9 @@ namespace tc
         if (bufsize < 8)
             throw_except<illegal_argument_exception>("bufsize must be >= 8");
         
-        inet_address ip6;
-        ip6.family = inet_family::IPV6;
+        inet_address ip6(inet_family::ipv6);
         for (std::size_t i = 0; i < 8; ++i)
-            ip6.IPv6.m_short_view[i] = (uint16_t) htons(buf[i]);
+            ip6.m_addr.v6[i] = static_cast<uint16_t>(htons(buf[i]));
 
         return ip6;
     }
@@ -6621,7 +6867,7 @@ namespace tc
                 throw_except<illegal_argument_exception>("ip_string == null");
         );
         using namespace net::internal;
-        return ip_parser(ip_string).parse(inet_family::IPV4);
+        return ip_parser(ip_string).parse(inet_family::ipv4);
     }
 
     inet_address inet_address::parse_IPv6(const char* ip_string) {
@@ -6630,21 +6876,23 @@ namespace tc
                 throw_except<illegal_argument_exception>("ip_string == null");
         );
         using namespace net::internal;
-        return ip_parser(ip_string).parse(inet_family::IPV6);
+        return ip_parser(ip_string).parse(inet_family::ipv6);
     }
 
     std::size_t inet_address::hashcode() const {
-        if (family == inet_family::IPV4)
+        if (m_family == inet_family::ipv4)
         {
-            const uint8_t* b = IPv4.m_byte_view;
-            const uint8_t* e = IPv4.m_byte_view + sizeof(IPv4.m_byte_view) / sizeof(*IPv4.m_byte_view);
+            const std::size_t len = sizeof(m_addr.v4) / sizeof(*m_addr.v4);
+            const uint8_t* b = m_addr.v4;
+            const uint8_t* e = m_addr.v4 + len;
             return objects::hashcode(b, e, hash_for<uint8_t>());
         } 
-        else if (family == inet_family::IPV6)
+        else if (m_family == inet_family::ipv6)
         {
-            const uint8_t* b = IPv4.m_byte_view;
-            const uint8_t* e = IPv4.m_byte_view + sizeof(IPv4.m_byte_view) / sizeof(*IPv4.m_byte_view);
-            return objects::hashcode(b, e, hash_for<uint8_t>());
+            const std::size_t len = sizeof(m_addr.v6) / sizeof(*m_addr.v6);
+            const uint16_t* b = m_addr.v6;
+            const uint16_t* e = m_addr.v6 + len;
+            return objects::hashcode(b, e, hash_for<uint16_t>());
         }
         return 0;
     }
@@ -6653,33 +6901,31 @@ namespace tc
         if (&addr == this)
             return true;
         
-        if (family == inet_family::IPV4 && addr.family == inet_family::IPV4)
+        if (m_family == inet_family::ipv4 && addr.m_family == inet_family::ipv4)
         {
-            
-            const uint8_t* b0 = IPv4.m_byte_view;
-            const uint8_t* e0 = IPv4.m_byte_view + sizeof(IPv4.m_byte_view) / sizeof(*IPv4.m_byte_view);
-            const uint8_t* b1 = addr.IPv4.m_byte_view;
-            const uint8_t* e1 = addr.IPv4.m_byte_view + sizeof(addr.IPv4.m_byte_view) / sizeof(*addr.IPv4.m_byte_view);
-
-            return  objects::equals(b0, e0, b1, e1) && family == addr.family;
+            const std::size_t len = sizeof(m_addr.v4) / sizeof(*m_addr.v4);
+            const uint8_t* b0 = m_addr.v4;
+            const uint8_t* e0 = m_addr.v4 + len;
+            const uint8_t* b1 = addr.m_addr.v4;
+            const uint8_t* e1 = addr.m_addr.v4 + len;
+            return objects::equals(b0, e0, b1, e1);
         } 
-        
-        else if (family == inet_family::IPV6 && addr.family == inet_family::IPV6)
+        else if (m_family == inet_family::ipv6 && addr.m_family == inet_family::ipv6)
         {
             
-            const uint8_t* b0 = IPv6.m_byte_view;
-            const uint8_t* e0 = IPv6.m_byte_view + sizeof(IPv6.m_byte_view) / sizeof(*IPv6.m_byte_view);
-            const uint8_t* b1 = addr.IPv6.m_byte_view;
-            const uint8_t* e1 = addr.IPv6.m_byte_view + sizeof(addr.IPv6.m_byte_view) / sizeof(*addr.IPv6.m_byte_view);
-            
-            return  objects::equals(b0, e0, b1, e1) && family == addr.family;
+            const std::size_t len = sizeof(m_addr.v6) / sizeof(*m_addr.v6);
+            const uint16_t* b0 = m_addr.v6;
+            const uint16_t* e0 = m_addr.v6 + len;
+            const uint16_t* b1 = addr.m_addr.v6;
+            const uint16_t* e1 = addr.m_addr.v6 + len;
+            return objects::equals(b0, e0, b1, e1);
         }
 
         return false;
     }
 
-    inet_family inet_address::get_family() const {
-        return family;
+    inet_family::einet_family inet_address::get_family() const {
+        return m_family;
     }
 
     const char* inet_address::get_host_name() const {
@@ -6689,24 +6935,17 @@ namespace tc
     /*static*/ int inet_address::IPv4ToString(char buf[], std::size_t bufsize, const inet_address& address) {
         if (buf == nullptr)
             throw_except<null_pointer_exception>("buf is null!");
-        
-        const uint32_t addr = address.IPv4.m_int_view;
-        const uint8_t b1 =  (uint8_t) (addr           & 0xff);
-        const uint8_t b2 =  (uint8_t) ((addr >> 8)    & 0xff);
-        const uint8_t b3 =  (uint8_t) ((addr >> 16)   & 0xff);
-        const uint8_t b4 =  (uint8_t) ((addr >> 24)   & 0xff);
-        
+        unsigned int b1 = static_cast<unsigned int>(address.m_addr.v4[0]);
+        unsigned int b2 = static_cast<unsigned int>(address.m_addr.v4[1]);
+        unsigned int b3 = static_cast<unsigned int>(address.m_addr.v4[2]);
+        unsigned int b4 = static_cast<unsigned int>(address.m_addr.v4[3]);
         return snprintf(buf, bufsize, "%s/%d.%d.%d.%d", address.m_host_name, b1, b2, b3, b4);
     }
         
     /*static*/ int inet_address::IPv6ToString(char buf[], std::size_t bufsize, const inet_address& address) {
-        
-        const internal::net::ipv6_addr* addr = &address.IPv6;
-        uint16_t values[8];
-    
+        unsigned short values[8];
         for (int i = 0; i < 8; ++i)
-            values[i] = ntohs(addr->m_short_view[i]);
-
+            values[i] = static_cast<unsigned short>(ntohs(address.m_addr.v6[i]));
         return snprintf(buf, bufsize, "%s/%x:%x:%x:%x:%x:%x:%x:%x", address.m_host_name, values[0], values[1], values[2], values[3], values[4], values[5], values[6], values[7]);
     }
 
@@ -6721,9 +6960,10 @@ namespace tc
             if (addr_in == nullptr)
                 throw_except<illegal_argument_exception>("addr_in == null");
         );
-        inet_address addr;
-        addr.family             = inet_family::IPV4;
-        addr.IPv4.m_int_view    = addr_in->s_addr;
+
+        inet_address addr(inet_family::ipv4);
+        std::memcpy(addr.m_addr.v4, &addr_in->s_addr, sizeof(addr_in->s_addr));
+
         return addr;
     }
     
@@ -6732,10 +6972,10 @@ namespace tc
             if (addr_in == nullptr)
                 throw_except<illegal_argument_exception>("addr_in == null");
         );
-        inet_address addr;
-        addr.family = inet_family::IPV6;
-        for (int i = 0; i < 16; ++i)
-            addr.IPv6.m_byte_view[i] = addr_in->s6_addr[i];
+        
+        inet_address addr(inet_family::ipv6);
+        std::memcpy(addr.m_addr.v6, addr_in->s6_addr, sizeof(addr_in->s6_addr));
+        
         return addr;
     }
 
@@ -6743,28 +6983,27 @@ namespace tc
         JSTD_DEBUG_CODE(
             if (addr_out == nullptr)
                 throw_except<illegal_argument_exception>("addr_out == null");
-            if (family != inet_family::IPV4)
+            if (m_family != inet_family::ipv4)
                 throw_except<illegal_state_exception>("family is not IPv4");
         );
-        addr_out->s_addr = IPv4.m_int_view;
+        std::memcpy(&addr_out->s_addr, m_addr.v4, sizeof(addr_out->s_addr));
     }
 
     void inet_address::get_in6_addr(in6_addr* addr_out) const {
         JSTD_DEBUG_CODE(
             if (addr_out == nullptr)
                 throw_except<illegal_argument_exception>("addr_out == null");
-            if (family != inet_family::IPV6)
+            if (m_family != inet_family::ipv6)
                 throw_except<illegal_state_exception>("family is not IPv6");
         );
-        for (int i = 0; i < 16; ++i) 
-            addr_out->s6_addr[i] = IPv6.m_byte_view[i];
+        std::memcpy(addr_out->s6_addr, m_addr.v6, sizeof(addr_out->s6_addr));
     }
 
     /*static*/ std::size_t inet_address::get_all_by_name(inet_address dst[], std::size_t bufsize, const char* domain) {
         
         addrinfo addrInf;
         memset(&addrInf, 0, sizeof(addrInf));
-        addrInf.ai_protocol     = AF_UNSPEC;
+        addrInf.ai_family       = AF_UNSPEC;
         addrInf.ai_socktype     = SOCK_STREAM;
         addrInf.ai_flags       |= AI_CANONNAME;
 
@@ -6779,14 +7018,14 @@ namespace tc
         {
 
             inet_address addr;
-            if (i->ai_family == inet_family::IPV4)
+            if (i->ai_family == AF_INET)
             {
-                const sockaddr_in* sock4  = (const sockaddr_in*) i->ai_addr;
+                const sockaddr_in* sock4  = reinterpret_cast<const sockaddr_in*>(i->ai_addr);
                 addr = inet_address::as_in_addr(&sock4->sin_addr);
             }
-            else if(i->ai_family == inet_family::IPV6)
+            else if(i->ai_family == AF_INET6)
             {
-                const sockaddr_in6* sock6  = (const sockaddr_in6*) i->ai_addr;
+                const sockaddr_in6* sock6  = reinterpret_cast<const sockaddr_in6*>(i->ai_addr);
                 addr = inet_address::as_in6_addr(&sock6->sin6_addr);
             } 
             else
@@ -6804,20 +7043,20 @@ namespace tc
     }
 
 
-    /*static*/ inet_address inet_address::localhost(inet_family family) {
-        if (family == inet_family::IPV4)
+    /*static*/ inet_address inet_address::localhost(inet_family::einet_family family) {
+        if (family == inet_family::ipv4)
         {
             uint8_t ip[] {127, 0, 0, 1};
             return inet_address::as_ip4(ip, sizeof(ip));
         } 
-        else if (family == inet_family::IPV6)
+        else if (family == inet_family::ipv6)
         {
             uint16_t ip[] {0, 0, 0, 0, 0, 0, 0, 1};
             return inet_address::as_ip6(ip, sizeof(ip));
         } 
         else
         {
-            throw make_except<illegal_argument_exception>("Family %i is not family address", (int) family);
+            throw make_except<illegal_argument_exception>("invalid inet family");
         }
     }
 
@@ -6826,11 +7065,11 @@ namespace tc
 
         char buf[64];
 
-        if (family == inet_family::IPV4)
+        if (m_family == inet_family::ipv4)
         {
             IPv4ToString(buf, sizeof(buf), *this);
         }
-        else if (family == inet_family::IPV6)
+        else if (m_family == inet_family::ipv6)
         {
             IPv6ToString(buf, sizeof(buf), *this);
         }
@@ -6886,7 +7125,7 @@ namespace tc
 
     std::size_t socket_address::hashcode() const {
         std::size_t hash = m_address.hashcode();
-        hash = hash + (std::size_t) 233 * m_port;
+        hash = hash + static_cast<std::size_t>(233 * m_port);
         return hash;
     }
     
@@ -7095,7 +7334,7 @@ namespace internal
 
     inet_address ip_parser::parse_v4() {
 
-        uint8_t parts[4];
+        std::uint8_t parts[4];
         std::size_t part = 0;
 
         for (std::size_t i = 0; i < 8; ++i)
@@ -7117,12 +7356,12 @@ namespace internal
             {
                 if ((tok.kind != token_kind::NUMBER) || (tok.dec < 0 || tok.dec > 255))
                     goto ERR;
-                parts[part++] = (uint8_t) (tok.dec & 0xFF);
+                parts[part++] = static_cast<std::uint8_t>(tok.dec & 0xFF);
             }
             
             continue;
             ERR:
-                throw_except<illegal_argument_exception>("Invalid ipv4 address '%s'", str);
+                throw_except<illegal_argument_exception>("invalid ipv4 address '%s'", str);
         }
         
         return inet_address::as_ip4(parts, 4);
@@ -7140,12 +7379,12 @@ namespace internal
             if (tok.kind == token_kind::COLON2)
             {
                 if (double_colon_pos != -1)
-                    throw_except<illegal_argument_exception>("Invalid ipv6 address '%s'", str);
+                    throw_except<illegal_argument_exception>("invalid ipv6 address '%s'", str);
                 double_colon_pos = pos;
             }
             else if (tok.kind == token_kind::NUMBER)
             {
-                parts[pos++] = (uint16_t) (tok.hex & 0xFFFF);
+                parts[pos++] = static_cast<uint16_t>(tok.hex & 0xFFFF);
             }
         }
 
@@ -7160,16 +7399,16 @@ namespace internal
         else
         {
             if (pos != 8)
-                throw_except<illegal_argument_exception>("Invalid ipv6 address '%s'", str);
+                throw_except<illegal_argument_exception>("invalid ipv6 address '%s'", str);
         }
 
         return inet_address::as_ip6(parts, 8);
     }
 
-    inet_address ip_parser::parse(inet_family family) {
-        if (family == inet_family::IPV4) return parse_v4();
-        if (family == inet_family::IPV6) return parse_v6();
-        throw make_except<illegal_argument_exception>("%d is not inet family", (int) family);
+    inet_address ip_parser::parse(inet_family::einet_family family) {
+        if (family == inet_family::ipv4) return parse_v4();
+        if (family == inet_family::ipv6) return parse_v6();
+        throw make_except<illegal_argument_exception>("%d is not inet family", static_cast<int>(family));
     }
     
 
@@ -7248,22 +7487,29 @@ namespace tca
     }
     
     void* linear_allocator::allocate(std::size_t sz) {
-        if ((m_offset + sz > m_capacity) || m_buffer == nullptr){
-            return nullptr;
-        }
-        char* buf = ((char*) m_buffer) + m_offset;
-        m_offset += sz;
-        return (void*) buf;
+        return allocate_align(sz, alignof(std::max_align_t));
     }
 
     void* linear_allocator::allocate_align(std::size_t sz, std::size_t align) {
-        std::size_t off = align_up(m_offset, align);
-        if ((m_offset + off + sz > m_capacity) || m_buffer == nullptr)
+        std::uintptr_t base_addr = reinterpret_cast<std::uintptr_t>(m_buffer);
+        std::uintptr_t addr = base_addr + m_offset;
+
+        std::size_t pad = static_cast<std::size_t>(
+            calc_padding_for(addr, static_cast<std::uintptr_t>(align))
+        );
+        
+        std::size_t rem = m_capacity - m_offset;
+        if (pad > rem || sz > rem - pad)
+        {
             return nullptr;
-        m_offset += off;
-        char* buf = ((char*) m_buffer) + m_offset;
-        m_offset += sz;
-        return (void*) buf;
+        }
+
+        void* user_ptr = static_cast<char*>(m_buffer) + m_offset + pad;
+        TC_ALIGN_ASSERT(user_ptr, align);
+
+        m_offset += sz + pad;
+
+        return user_ptr;
     }
     
     void linear_allocator::deallocate(void*) {
@@ -7290,32 +7536,37 @@ namespace tca
 #include <tc/internal/cpp/lang/io/ostream.hpp>
 #include <tc/internal/cpp/lang/system.hpp>
 #include <tc/internal/cpp/lang/exceptions.hpp>
-#include <cstring>
+#include <cassert>
 
 namespace tc
 {
 namespace log
 {
-    logger::logger() :
-        m_out(nullptr)
+    logger::logger(tca::allocator* alloc) :
+        m_out(nullptr),
+        m_buffer(alloc)
     {
     }
 
-    logger::logger(ostream* out) :
-        m_out(out)
+    logger::logger(ostream* out, tca::allocator* alloc) :
+        m_out(out),
+        m_buffer(alloc)
     {
         JSTD_DEBUG_CODE(check_non_null(out));
     }
     
     logger::logger(logger&& l) :
-        m_out(l.m_out)
+        m_out(l.m_out),
+        m_buffer(std::move(l.m_buffer))
     {
+        l.m_out = nullptr;
     }
     
     logger& logger::operator= (logger&& l) {
-        if (&l != this) {
-            l       = l.m_out;
-            l.m_out = nullptr;
+        if (&l != this)
+        {
+            std::swap(m_out,    l.m_out);
+            std::swap(m_buffer, l.m_buffer);
         }
         return *this;
     }
@@ -7324,42 +7575,50 @@ namespace log
 
     }
 
-    void logger::message(level lvl, const char* msg) {
-        JSTD_DEBUG_CODE(check_non_null(msg));
+    void logger::message(level::elevel lvl, const char* msg) {
+        JSTD_DEBUG_CODE
+        (
+            check_non_null(msg)
+        );
 
-        const std::size_t RESULT_BUFFER_SIZE = 129;
-        char result[RESULT_BUFFER_SIZE];
-        int result_size = 0;
+        const char* level_str = nullptr;
 
-        tc::string strdate = date::now().to_string();
-
-        switch (lvl) {
-            case level::INFO : {
-                result_size = std::snprintf(result, RESULT_BUFFER_SIZE, "[INFO] (%s) %s\n", strdate.c_str(), msg);
+        switch (lvl)
+        {
+            case level::info:    level_str = "[INFO]";
                 break;
-            }
-            case level::WARN : {
-                result_size = std::snprintf(result, RESULT_BUFFER_SIZE, "[WARNING] (%s) %s\n", strdate.c_str(), msg);
+            case level::warning: level_str = "[WARNING]";
                 break;
-            }
-            case level::ERROR : {
-                result_size = std::snprintf(result, RESULT_BUFFER_SIZE, "[ERROR] (%s) %s\n", strdate.c_str(), msg);
+            case level::errror:  level_str = "[ERROR]";
                 break;
-            }
-            case level::EXCEPT : {
-                result_size = std::snprintf(result, RESULT_BUFFER_SIZE, "[EXCEPTION] (%s) %s\n", strdate.c_str(), msg);
+            case level::except:  level_str = "[EXCEPT]";
                 break;
-            }
+            default:
+                level_str = "[UNDEFINED]";
         }
 
+        tca::allocator* alloc = m_buffer.get_allocator();
+        tc::string strdate = date::now().to_string(alloc);
+        
+        m_buffer.clear();
+        m_buffer
+        .append(level_str)
+        .append(' ')
+        .append('(')
+        .append(strdate)
+        .append(')')
+        .append(' ')
+        .append(msg)
+        .append('\n');
+        
         if (m_out == nullptr)
         {
-            system::tsprintf(result);
+            system::tsprintf("%s", m_buffer.c_str());
         }
         else
         {
             try {
-                m_out->write(result, (std::size_t) result_size);
+                m_out->write(m_buffer.c_str(), m_buffer.length());
             } catch (const io_exception& e) {
                 system::tsprintf("%s\n", e.cause());
                 e.print_stack_trace();
@@ -7369,20 +7628,21 @@ namespace log
     }
 
     void logger::warn(const char* msg) {
-        message(level::WARN, msg);
+        message(level::warning, msg);
     }
 
     void logger::info(const char* msg) {
-        message(level::INFO, msg);
+        message(level::info, msg);
     }
     
     void logger::error(const char* msg) {
-        message(level::ERROR, msg);
+        message(level::errror, msg);
     }
 
     void logger::except(const throwable& t) {
-        message(level::EXCEPT, t.cause());
+        message(level::except, t.cause());
     }
+
 } //namespace log
 } //namespace tc
 
@@ -7392,6 +7652,7 @@ namespace log
 #include <tc/internal/cpp/lang/math.hpp>
 #include <utility>
 #include <cassert>
+#include <cstring>
 
 namespace tc
 {
@@ -7435,6 +7696,7 @@ namespace tc
     lz4_compressor& lz4_compressor::operator=(lz4_compressor&& other) {
         if (&other != this)
         {
+            compressor::operator=(std::move(other));
             std::swap(rp,           other.rp);
             std::swap(lit_start,    other.lit_start);
             std::swap(state,        other.state);
@@ -7453,10 +7715,12 @@ namespace tc
     }
     
     lz4_compressor::u32 lz4_compressor::read_u32(const char* in) {
-        return  ((u32) (unsigned char) in[0] << 0)   | 
-                ((u32) (unsigned char) in[1] << 8)   | 
-                ((u32) (unsigned char) in[2] << 16)  | 
-                ((u32) (unsigned char) in[3] << 24);
+        return static_cast<u32>(
+            static_cast<u32>(static_cast<unsigned char>(in[0])) << 0  |
+            static_cast<u32>(static_cast<unsigned char>(in[1])) << 8  |
+            static_cast<u32>(static_cast<unsigned char>(in[2])) << 16 |
+            static_cast<u32>(static_cast<unsigned char>(in[3])) << 24
+        );
     }
 
     /*static*/ std::size_t lz4_compressor::hash_idx(u32 val) {
@@ -7464,7 +7728,7 @@ namespace tc
     }
 
     void lz4_compressor::put_hash(u32 val, std::size_t pos) {
-        hash_table[hash_idx(val)] = (u16) (pos & 0xffff);
+        hash_table[hash_idx(val)] = static_cast<u16>(pos & 0xffff);
     }
 
     std::size_t lz4_compressor::from_hash(u32 val) {
@@ -7475,6 +7739,14 @@ namespace tc
     void lz4_compressor::set_input(const char* in, std::size_t length) {
         compressor::set_input(in, length);
         state       = state::FIND_MATCH;
+        rp          = 0;
+        lit_start   = 0;
+        lit_len     = 0;
+        lit_writed  = 0;
+        offset      = 0;
+        lit_rem     = 0;
+        match_rem   = 0;
+        match_len   = 0;
         for (std::size_t i = 0; i < TABLE_SIZE; ++i)
             hash_table[i] = 0xffffu;
     }
@@ -7523,7 +7795,7 @@ namespace tc
             }
             
             assert(rp >= prev);
-            u16 dst = (u16)((u16)rp - (u16)prev);
+            u16 dst = static_cast<u16>(static_cast<u16>(rp) - static_cast<u16>(prev));
 
             if (dst == 0)
             {
@@ -7584,7 +7856,7 @@ namespace tc
         }
         else
         {
-            lit_tok |= (char) lit_len;
+            lit_tok |= static_cast<char>(lit_len);
             lit_rem  = 0;
         }
 
@@ -7599,7 +7871,7 @@ namespace tc
         }
         else
         {
-            match_tok |= (char) token_match;
+            match_tok |= static_cast<char>(token_match);
             match_rem = 0;
         }
         
@@ -7609,7 +7881,7 @@ namespace tc
         // Иначе просто записываем литералы.
         else                set_state(state::WRITE_LITERALS);
 
-        *buf = (char) ((lit_tok << 4) | (match_tok << 0));
+        *buf = static_cast<char>((lit_tok << 4) | (match_tok << 0));
 
         return 1;
     }
@@ -7620,14 +7892,14 @@ namespace tc
 
         while ((writed < sz) && lit_rem >= 255)
         {
-            buf[writed++] = (char) 255;
+            buf[writed++] = static_cast<char>(255);
             lit_rem      -= 255;            
         }
 
         // Нужно записать остаток. Даже если 0, его всё равно нужно записать.
         if (writed < sz)
         {
-            buf[writed++]   = (char) lit_rem;
+            buf[writed++]   = static_cast<char>(lit_rem);
             set_state(state::WRITE_LITERALS);
             lit_rem         = 0;
         }
@@ -7671,11 +7943,11 @@ namespace tc
         // std::printf("offset %zu\n", offset);
         switch (part) {
         case offset_part::LOW_WORD:
-            *buf = (char) ((offset >> 0) & 0xFF);
+            *buf = static_cast<char>((offset >> 0) & 0xFF);
             set_state(state::WRITE_OFFSET_H);
             break;
         case offset_part::HIGH_WORD:
-            *buf = (char) ((offset >> 8) & 0xFF);
+            *buf = static_cast<char>((offset >> 8) & 0xFF);
             //Если длина матча равна 15, то нужно записать дополнительные байты, иначе просто искать новый матч.
             assert(match_len >= MATCH_LENGTH);
             std::size_t token_match = match_len - MATCH_LENGTH;
@@ -7694,14 +7966,14 @@ namespace tc
 
         while ((writed < sz) && match_rem >= 255)
         {
-            buf[writed++] = (char) 255;
+            buf[writed++] = static_cast<char>(255);
             match_rem    -= 255;
         }
 
         // Нужно записать остаток. Даже если 0, его всё равно нужно записать.
         if (writed < sz)
         {
-            buf[writed++]   = (char) match_rem;
+            buf[writed++]   = static_cast<char>(match_rem);
             set_state(state::FIND_MATCH);
             match_rem         = 0;
         }
@@ -7709,23 +7981,19 @@ namespace tc
         return writed;
     }
 
-    bool lz4_compressor::finished() const {
-        return rp >= input_size;
-    }
-
     std::size_t lz4_compressor::compress(char out[], std::size_t outlen) {
 
         std::size_t writed  = 0;
         std::size_t rem     = outlen;
 
-        while ((rem > 0) && (state != state::FIHISHED))
+        while ((rem > 0) && (state != state::FINISHED))
         {            
             std::size_t current_writed = 0;
             switch (state) {
                 case state::FIND_MATCH:
-                    if (finished())
+                    if (rp >= input_size)
                     {
-                        set_state(state::FIHISHED);
+                        set_state(state::FINISHED);
                         finish();
                     }
                     else
@@ -7752,7 +8020,7 @@ namespace tc
                     current_writed = write_match_len_extra(out, rem);
                     break;
                 default:
-                    set_state(state::FIHISHED);
+                    set_state(state::FINISHED);
                     break;
             }
             //Увеличиваем коливество всех записей
@@ -7771,6 +8039,7 @@ namespace tc
 //#################################################### src/lz4_decompressor.cpp ####################################################
 
 #include <tc/internal/cpp/lang/compress/lz4_decompressor.hpp>
+#include <tc/internal/cpp/lang/exceptions.hpp>
 #include <tc/internal/cpp/lang/math.hpp>
 #include <cassert>
 #include <cstring>
@@ -7831,15 +8100,26 @@ namespace tc
     lz4_decompressor::~lz4_decompressor() {
 
     }
+
+    unsigned char lz4_decompressor::read_char() {
+        if (rp >= input_size)
+            throw_except<invalid_data_format_exception>("unexpected end of input stream");
+        return static_cast<unsigned char>(input[rp++]);
+    }
     
     void lz4_decompressor::set_state(enum lz4_decompressor::state state) {
         this->state = state;
     }
 
     void lz4_decompressor::set_input(const char* in, std::size_t len) {
-        input       = in;
-        input_size  = len;
+        decompressor::set_input(in, len);
         window_pos  = 0;
+        rp          = 0;
+        lit_len     = 0;
+        match_len   = 0;
+        off         = 0;
+        lit_rem     = 0;
+        match_off   = 0;
         set_state(state::READ_TOKEN);
     }
  
@@ -7883,6 +8163,11 @@ namespace tc
         if (lit_rem > 0)
         {
             std::size_t readed = math::min(lit_rem, sz);
+            // Проверка выхода на границы
+            if (readed > input_size - rp)
+            {
+                throw_except<invalid_data_format_exception>("unexpected end of input stream");
+            }
 
             for (std::size_t i = 0; i < readed; ++i)
             {
@@ -7912,6 +8197,7 @@ namespace tc
             else
             {
                 set_state(state::FINISHED);
+                finish();
             }
         }
 
@@ -7919,13 +8205,25 @@ namespace tc
     }
     
     void lz4_decompressor::read_offset(offset_part part) {
-        switch (part) {
+        switch (part)
+        {
             case offset_part::LOW_WORD: 
-                off |=  (u16) (((u16) read_char()) << 0);
+                off |=  static_cast<u16>( static_cast<u16>( read_char() ) << 0 );
                 set_state(state::READ_OFFSET_H);
                 break;
             case offset_part::HIGH_WORD:
-                off |=  (u16) (((u16) read_char()) << 8);
+                off |=  static_cast<u16>( static_cast<u16>( read_char() ) << 8 );
+
+                if (off == 0)
+                {
+                    throw_except<invalid_data_format_exception>("invalid offset (0)");
+                }
+                
+                if (off > window_pos)
+                {
+                    throw_except<invalid_data_format_exception>("invalid offset (points before start of output)");
+                }
+
                 if (match_len >= 15 + MATCH_LENGTH)
                     set_state(state::READ_MATCH_EXTRA);
                 else
@@ -7936,7 +8234,6 @@ namespace tc
 
     std::size_t lz4_decompressor::decompress_literals(char buf[], std::size_t sz) {
         if (sz == 0) return 0;
-        assert(off != 0);
 
         if (match_off < match_len)
         {
@@ -8122,21 +8419,21 @@ namespace internal
         void* block = alloc->allocate_align(total_page_size, tc::math::max(align, alignof(internal::page_header)));
         if (!block)
             return nullptr;
-        
-        assert((((std::uintptr_t) block) % align) == 0);
+
+        TC_ALIGN_ASSERT(block, align);
         
         internal::page_header* hder = reinterpret_cast<internal::page_header*>(block);
-        
-        assert((((std::uintptr_t) &hder->dat) % alignof(void*)) == 0);
+
+        TC_ALIGN_ASSERT(&hder->dat, alignof(void*));
         hder->dat    = static_cast<unsigned char*>(block) + header_size_with_padding;
         
-        assert((((std::uintptr_t) &hder->next) % alignof(void*)) == 0);
+        TC_ALIGN_ASSERT(&hder->next, alignof(void*));
         hder->next = next;
         
-        assert((((std::uintptr_t) &hder->size) % alignof(std::size_t)) == 0);
+        TC_ALIGN_ASSERT(&hder->size, alignof(std::size_t));
         hder->size   = total_page_size;
 
-        assert((((std::uintptr_t) &hder->user_size) % alignof(std::size_t)) == 0);
+        TC_ALIGN_ASSERT(&hder->user_size, alignof(std::size_t));
         hder->user_size = page_size;
 
         return hder;
@@ -8160,11 +8457,9 @@ namespace tc
 {
 
     mutex::mutex() {
-
     }
 
     mutex::~mutex() {
-        
     }
     
     void mutex::lock() {
@@ -8242,7 +8537,6 @@ namespace tca
 
 namespace tc 
 {
-
 namespace num 
 {
     uint_float_bits float_to_uint_bits(float v) {
@@ -8259,7 +8553,6 @@ namespace num
         return value;
     }
 }//namespace num
-
 }//namespace jstd
 
 
@@ -8290,9 +8583,14 @@ namespace tc
             if (!stream)      throw_except<null_pointer_exception>("stream is null");
             if (!allocator)   throw_except<null_pointer_exception>("allocator is null");
         )
-        char* data  = (char*) allocator->allocate_align(buf_size, alignof(char));
+        
+        char* data  = static_cast<char*>(
+            allocator->allocate_align(buf_size, alignof(char))
+        );
+
         if (!data)
             throw_except<out_of_memory_error>("out of memory");
+        
         m_allocator  = allocator;
         m_buffer     = data;
         m_capacity   = buf_size;
@@ -8659,7 +8957,10 @@ namespace tc
         while (sz + m_offset > s)
             s = s + (s >> 1);
 
-        char* new_buffer = (char*) m_allocator->allocate_align(s, alignof(char));
+        char* new_buffer = static_cast<char*>(
+            m_allocator->allocate_align(s, alignof(char))
+        ); 
+
         if (!new_buffer)
             throw_except<out_of_memory_error>("out of memory");
         
@@ -8859,7 +9160,7 @@ namespace tca {
         DWORD prot = libProtectToWindowsProtect(protect);
         void* block = VirtualAlloc(nullptr, sz, MEM_COMMIT | MEM_RESERVE, prot);
         if (block == nullptr)
-            lastError = GetLastError();
+            lastError = static_cast<int>(GetLastError());
         return block;
     }
 
@@ -8869,7 +9170,7 @@ namespace tca {
             return;
         BOOL result = VirtualFree(ptr, 0, MEM_RELEASE);
         if (!result) 
-            lastError = GetLastError();
+            lastError = static_cast<int>(GetLastError());
     }
 
     const char* os_allocator::getErrorString(int error) {
@@ -8962,7 +9263,7 @@ namespace tca
                 static_cast<void*>(buckets + i * bucket_size)
             );
             
-            assert((((std::uintptr_t) bucket) % align) == 0);
+            TC_ALIGN_ASSERT(bucket, align);
             
             bucket->next = free_list;
             free_list    = bucket;
@@ -8980,8 +9281,8 @@ namespace tca
                 internal::bucket* node = free_list;
                 free_list = free_list->next;
                 
-                assert((((std::uintptr_t) node) % align) == 0);
-                
+                TC_ALIGN_ASSERT(node, align);
+
                 return static_cast<void*>(node);
             }
     
@@ -9122,7 +9423,7 @@ namespace tc {
                     state = state::VALUE;
                     continue;
                 }
-                key.append((char) reader);
+                key.append( static_cast<char>(reader) );
             }
             else if (state == state::VALUE)
             {
@@ -9132,7 +9433,7 @@ namespace tc {
                     state = state::KEY;
                     continue;
                 }
-                val.append((char) reader);
+                val.append( static_cast<char>(reader) );
             }
             else if (state == state::COMMENT)
             {
@@ -9164,13 +9465,13 @@ namespace tc {
 # include <sys/stat.h>
 # define STAT_STRUCT struct _stat
 # define STAT_FUNC(fd, ptr) _fstat(fd, ptr)
-# define FTRUNCATE(fd, size) _chsize_s(fd, size)
+# define FTRUNCATE(fd, size) _chsize_s(fd, static_cast<long long>(size))
 #elif defined(JSTD_OS_LINUX) || defined(JSTD_OS_MAC)
 # include <sys/stat.h>
 # include <unistd.h>
 # define STAT_STRUCT struct stat
 # define STAT_FUNC(fd, ptr) fstat(fd, ptr)
-# define FTRUNCATE(fd, size) ftruncate(fd, size)
+# define FTRUNCATE(fd, size) ftruncate(fd, static_cast<off_t>(size))
 #endif
 
 namespace tc
@@ -9447,7 +9748,6 @@ namespace tc
             internal::io::throw_error_code( error_code(errno, generic_category()) );
         }
 
-        #if 1
         JSTD_WIN_CODE
         (
             HANDLE fhandle = reinterpret_cast<HANDLE>(
@@ -9473,7 +9773,6 @@ namespace tc
                 internal::io::throw_error_code(error_code(errno, generic_category()));
             }
         )
-        #endif
     }
 }
 
@@ -9486,7 +9785,7 @@ namespace tc
 {
 
     unsigned long long random::random_seed() {
-        return (unsigned long long) (system::current_time_millis() & 0xffff);
+        return static_cast<unsigned long long>(system::current_time_millis() & 0xffffU);
     }
     
     unsigned long long random::next() {
@@ -9528,19 +9827,19 @@ namespace tc
     template<>
     float random::next() {
         unsigned long long v = next();
-        return (float) math::abs(v) / (float) num_limits<unsigned long long>::max();
+        return static_cast<float>(math::abs(v)) / static_cast<float>(num_limits<unsigned long long>::max());
     }
 
     template<>
     double random::next() {
         unsigned long long v = next();
-        return (double) math::abs(v) / (double) num_limits<unsigned long long>::max();
+        return static_cast<double>(math::abs(v)) / static_cast<double>(num_limits<unsigned long long>::max());
     }
 
     template<>
     long double random::next() {
         unsigned long long v = next();
-        return (long double) math::abs(v) / (long double) num_limits<unsigned long long>::max();
+        return static_cast<long double>(math::abs(v)) / static_cast<long double>(num_limits<unsigned long long>::max());
     }
 
     template<>
@@ -9552,195 +9851,50 @@ namespace tc
 //#################################################### src/smooth_noise.cpp ####################################################
 
 #include <tc/internal/cpp/lang/utils/smooth_noise.hpp>
-#include <tc/internal/cpp/lang/math/math.hpp>
 
 namespace tc
 {
-
-    smooth_noise::smooth_noise(curve_func curve) : m_curve_func(curve) {
-
-    }
-
-    smooth_noise::smooth_noise(unsigned long long seed, curve_func curve) : smooth_noise(curve) {
-        set_seed(seed);
-        generate_values();
-    }
-
-    unsigned long long smooth_noise::get_seed() const {
-        return m_seed;
+    static unsigned long mul32(unsigned long a, unsigned long b) {
+        return (a * b) & 0xFFFFFFFFUL;
     }
     
-    void smooth_noise::set_seed(unsigned long long seed) {
-        m_seed = seed;
-    }
-
-    void smooth_noise::generate_values() {
-        random(m_seed).values<signed char>(m_buffer, BUF_SIZE, num_limits<signed char>::max());
-    }
-
-    static unsigned long hash2d(long x, long y) {
-        const unsigned long ux = (unsigned  long) x;
-        const unsigned long uy = (unsigned  long) y;
-        unsigned long hash = (ux * 0x0B00B135U) + (uy * 0x50FFC001U);
-        hash ^= hash >> 13U;
-        hash += hash & 832749825U;
-        hash ^= hash >> 16U;
-        return hash;
-    }
-
-    signed char smooth_noise::value_at(long x, long y) const {
-        unsigned long hash = hash2d(x, y);
-        return m_buffer[hash & (BUF_SIZE - 1)];
-    }
-
-    static long floor_div(long num, long denom) {
-        long   r = num / denom;
-        return num >= 0 ? r : r - 1;
-    }
-
-    signed char smooth_noise::get0(long x, long y, int scale) const {
-        if (scale == 0)
-            return 0;
-
-        long xChunk = floor_div(x, scale);
-        long yChunk = floor_div(y, scale);
-
-        long xStart = xChunk * scale;
-        long yStart = yChunk * scale;
-
-        long xc = x - xStart;
-        long yc = y - yStart;
-
-        signed char v0 = value_at(xChunk,     yChunk);
-        signed char v1 = value_at(xChunk + 1, yChunk);
-
-        signed char v2 = value_at(xChunk,     yChunk + 1);
-        signed char v3 = value_at(xChunk + 1, yChunk + 1);
-
-        signed char a = (signed char) ( ((v1 - v0) * xc / scale) + v0 );
-        signed char b = (signed char) ( ((v3 - v2) * xc / scale) + v2 );        
-        signed char c = (signed char) ( (( b - a ) * yc / scale) + a  );
-
-        return c;
-    }
-
-    num::q16 smooth_noise::get1(long x, long y, int scale) const {
-        if (scale == 0)
-            return 0;
-
-        long xChunk = floor_div(x, scale);
-        long yChunk = floor_div(y, scale);
-
-        long xStart = xChunk * scale;
-        long yStart = yChunk * scale;
-
-        long xc = x - xStart;
-        long yc = y - yStart;
-
-        signed char v0 = value_at(xChunk,     yChunk);
-        signed char v1 = value_at(xChunk + 1, yChunk);
-
-        signed char v2 = value_at(xChunk,     yChunk + 1);
-        signed char v3 = value_at(xChunk + 1, yChunk + 1);
-
-        using num::q16;
-
-        q16 tx = q16(xc) / q16(scale);
-        q16 ty = q16(yc) / q16(scale);
-
-        tx = m_curve_func(tx);
-        ty = m_curve_func(ty);
-
-        q16 a = math::lerp<q16>(v0, v1, tx);
-        q16 b = math::lerp<q16>(v2, v3, tx);
-        q16 c = math::lerp<q16>(a,  b,  ty);
-
-        return c / q16(127);
-    }
-
-    float smooth_noise::get(long x, long y, int scale) const {
-        return get1(x, y, scale);
-    }
-
-    float smooth_noise::get(long x, long y, int scale, int octaves, int scale_factor /* = 2 */, int freq_factor /* = 2 */) const {
-        JSTD_DEBUG_CODE
-        (
-            if (scale        <= 0) throw_except<illegal_argument_exception>("Invalid scale: %i",scale);
-            if (octaves      <= 0) throw_except<illegal_argument_exception>("Invalid count octaves: %i", octaves);
-            if (scale_factor < 0 ) throw_except<illegal_argument_exception>("Invalid scale_factor octaves: %f", scale_factor);
-            if (freq_factor  < 0 ) throw_except<illegal_argument_exception>("Invalid freeq_factor octaves: %f", freq_factor);
-        );
-
-        using num::q16;
-
-        int freq       = 1;
-        q16 result     = 0;
-        q16 amplitude  = 1;
-        q16 weigth_sum = 0;
-
-        while (octaves > 0)
-        {
-            int octave_scale = scale / freq;
-            if (octave_scale == 0) break;
-            
-            result     += get1(x, y, octave_scale) * amplitude;
-            weigth_sum += amplitude;
-            amplitude  /= q16(scale_factor);
-            freq       *= freq_factor;
-            
-            --octaves;
-        }
-        
-        return (float) (result / weigth_sum);
-    }
-
-    void smooth_noise::set_curve_fuc(curve_func func) {
-        JSTD_DEBUG_CODE(
-            if (func == nullptr)
-                throw_except<illegal_argument_exception>("func pointer == null");
-        );
-        m_curve_func = func;
-    }
-
-    /*static*/ num::q16 smooth_noise::no_smooth(const num::q16& x) {
-        return x;
+    unsigned long hash1d(long x, unsigned long seed) {
+        unsigned long hash = seed & 0xFFFFFFFFL;
+        x &= 0xFFFFFFFFL;
+        hash = mul32((hash ^ mul32(static_cast<unsigned long>(x) , 2472947UL )) , 92387523UL);
+        hash = mul32((hash ^ (hash >> 7)) , 2934345UL);
+        hash = mul32((hash ^ (hash >> 9)) , 9874555UL);
+        hash = mul32((hash ^ (hash >> 3)) , 5324349UL);
+        return hash & 0xFFFFFFFFL;
     }
     
-}
+    unsigned long hash2d(long x, long y, unsigned long seed) {
+        unsigned long hash = seed & 0xFFFFFFFFL;
+        x &= 0xFFFFFFFFL;
+        y &= 0xFFFFFFFFL;
+        hash = mul32((hash ^ mul32(static_cast<unsigned long>(x) , 2472947UL )) , 92387523UL);
+        hash = mul32((hash ^ mul32(static_cast<unsigned long>(y) , 8340293UL )) , 72442347UL);
+        hash = mul32((hash ^ (hash >> 7)) , 2934345UL);
+        hash = mul32((hash ^ (hash >> 9)) , 9874555UL);
+        hash = mul32((hash ^ (hash >> 3)) , 5324349UL);
+        return hash & 0xFFFFFFFFL;
+    }
 
-// #include <cpp/lang/utils/images/image.hpp>
-// #include <cpp/lang/utils/images/imageio.hpp>
+    unsigned long hash3d(long x, long y, long z, unsigned long seed) {
+        unsigned long hash = seed & 0xFFFFFFFFL;
+        x &= 0xFFFFFFFFL;
+        y &= 0xFFFFFFFFL;
+        z &= 0xFFFFFFFFL;
+        hash = mul32((hash ^ mul32(static_cast<unsigned long>(x) , 2472947UL )) , 92387523UL);
+        hash = mul32((hash ^ mul32(static_cast<unsigned long>(y) , 8340293UL )) , 72442347UL);
+        hash = mul32((hash ^ mul32(static_cast<unsigned long>(z) , 9482349UL )) , 42323423UL);
+        hash = mul32((hash ^ (hash >> 7)) , 2934345UL);
+        hash = mul32((hash ^ (hash >> 9)) , 9874555UL);
+        hash = mul32((hash ^ (hash >> 3)) , 5324349UL);
+        return hash & 0xFFFFFFFFUL;
+    }
+} // namespace tc
 
-// #include <stdio.h>
-// #include <math.h>
-// #include <stdlib.h>
-
-// int main() {
-//     using namespace tc;
-//     int size = 1024;
-//     image img(size, size, 1);
-    
-//     smooth_noise noise(system::current_time_millis(), math::quintic);
-
-//     timepoint last = system::nano_time();
-//     for (int i = 0; i < size; ++i)
-//     {
-//         int xo = -10000000;
-//         int yo = 10000000;
-        
-//         for (int j = 0; j < size; ++j)
-//         {
-//             // float h = noise.get(xo + i, yo + j, 128, 8, 4, 4);
-//             float h = noise.get(xo + i, yo + j, 1024, 8, 2, 2);
-//             img.get_gray(i, j) = image::gray((unsigned char) (h * 255));
-
-//         }
-//     }
-//     timepoint now = system::nano_time();
-//     printf("passed: %f\n", (double) (now - last) / 1000000.0);
-
-//     imageio::write_image(tc::file("./rnd.png"), &img, ".png");
-// }
 
 //#################################################### src/stacktrace.cpp ####################################################
 
@@ -10434,7 +10588,7 @@ namespace tc
 {
 namespace internal
 {
-    static const std::size_t CHAR_BUF = 32;
+    static const std::size_t CHAR_BUF = 48;
     template<typename E>
     tstring<char> to_string0(const E& e, const char* ext, tca::allocator* allocator) {
         tstring<char> str(allocator);
@@ -10442,7 +10596,7 @@ namespace internal
         int len = std::snprintf(buf, CHAR_BUF, ext, e);
         if (len > 0)
             str.append(buf, static_cast<std::size_t>(len));
-        return tstring<char>( std::move(str) );
+        return str;
     }
 
     template<typename E>
@@ -10452,7 +10606,7 @@ namespace internal
         int len = std::swprintf(buf, CHAR_BUF, ext, e);
         if (len > 0)
             str.append(buf, static_cast<std::size_t>(len));
-        return tstring<wchar_t>( std::move(str) );
+        return str;
     }
 
     // explicit instancing to_string
@@ -10597,15 +10751,15 @@ namespace internal
     #if defined(__linux__) || defined(__APPLE__)
         timeval time;
         gettimeofday(&time, NULL);
-        return (timepoint) ((time.tv_sec * 1000) + (time.tv_usec / 1000));
+        return  static_cast<timepoint>((time.tv_sec * 1000) + (time.tv_usec / 1000));
     #elif _WIN32
         FILETIME ft;
         GetSystemTimeAsFileTime(&ft);
         ULARGE_INTEGER time;
         time.LowPart    = ft.dwLowDateTime;
         time.HighPart   = ft.dwHighDateTime;
-        ULONGLONG millesec = time.QuadPart / (timepoint) 10000;
-        return (timepoint) (millesec - (timepoint) 11644473600000);
+        ULONGLONG millesec = time.QuadPart / 10000u;
+        return static_cast<timepoint>(millesec - static_cast<timepoint>(11644473600000));
     #else
         #error Undefined platform
     #endif
@@ -10624,11 +10778,11 @@ namespace internal
         QueryPerformanceFrequency(&freeq);
         QueryPerformanceCounter(&counter);
         
-        return (timepoint) ((counter.QuadPart * NS_SECOND) / freeq.QuadPart);
+        return static_cast<timepoint>((counter.QuadPart * NS_SECOND) / freeq.QuadPart);
     #elif defined(JSTD_OS_MAC) || defined(JSTD_OS_LINUX)
 		timespec time;
         clock_gettime(CLOCK_MONOTONIC, &time);
-        return (timepoint) ((time.tv_sec * NS_SECOND) + time.tv_nsec);
+        return static_cast<timepoint>((time.tv_sec * NS_SECOND) + time.tv_nsec);
     #else
         #error Undefined OS
     #endif
@@ -10705,7 +10859,7 @@ namespace tc {
     }
     
     std::size_t thread::state::hashcode() const {
-        return (std::size_t) m_state;
+        return static_cast<std::size_t>(m_state);
     }
     
     bool thread::state::equals(const state& other) const {
@@ -10729,7 +10883,7 @@ namespace tc {
      */
     void new_thread_start_func(thread* _this);
 
-    /*static */ std::size_t thread::total_threads = 0;
+    /*static */ unsigned long long thread::total_threads = 0;
 
     /*static */ std::mutex thread::global_lock;
 
@@ -10748,7 +10902,7 @@ namespace tc {
         if (thread_name != nullptr)
             set_name(thread_name);
         else
-            std::snprintf(m_name, sizeof(m_name), "Thread-%llu", (unsigned long long ) m_thread_id);
+            std::snprintf(m_name, sizeof(m_name), "tc::thread-%llu", m_thread_id);
     }
     
     thread::thread(thread&& t) : m_thread(), m_runnable(nullptr), m_thread_id(0), m_state(state::NEW) {
@@ -10758,7 +10912,7 @@ namespace tc {
     thread& thread::operator= (thread&& t) {
         if (&t != this) {
             if (joinable())
-                throw_except<illegal_state_exception>("Move assignment is invalid! Target thread must not be joinable");
+                throw_except<illegal_state_exception>("move assignment is invalid! target thread must not be joinable");
             
             m_thread    = std::move(t.m_thread);
             m_thread_id = t.m_thread_id;
@@ -10782,18 +10936,17 @@ namespace tc {
  #if defined(JSTD_ENABLE_CALLTRACE)
             static tc::mutex mutex;
             mutex.lock();
-                system::tsprintf("Exception in thread\"%s\"\n", _this->get_name());
+                system::tsprintf("exception in thread\"%s\"\n", _this->get_name());
                 e1.print_stack_trace();
             mutex.unlock();
 #else
-            system::tsprintf("Exception in thread \"%s\": %s\n", _this->get_name(), e1.cause());
+            system::tsprintf("exception in thread \"%s\": %s\n", _this->get_name(), e1.cause());
 #endif
         } catch (const std::exception& e2) {
-            system::tsprintf("Exception in thread \"%s\": %s\n", _this->get_name(), e2.what());
+            system::tsprintf("exception in thread \"%s\": %s\n", _this->get_name(), e2.what());
         }
         
         _this->m_state = thread::state::TERMINATED;
-        
     }
 
     void thread::run() {
@@ -10863,7 +11016,10 @@ namespace tc
     }
 
     wav_data::wav_data(const wav_data& wav) : m_allocator(wav.m_allocator) {
-        data = (char*) m_allocator->allocate( static_cast<std::size_t>(wav.subchunk2Size) );
+        data = static_cast<char*> (
+            m_allocator->allocate( static_cast<std::size_t>(wav.subchunk2Size) )
+        );
+        
         if (!data)
             throw_except<out_of_memory_error>("Out of memory");
         
@@ -10906,11 +11062,14 @@ namespace tc
     wav_data& wav_data::operator=(const wav_data& wav) {
         if (&wav != this)
         {
-            char* new_data = (char*) m_allocator->allocate( static_cast<std::size_t>(wav.subchunk2Size) );
+            char* new_data = static_cast<char*>(
+                m_allocator->allocate( static_cast<std::size_t>(wav.subchunk2Size) )
+            );
+            
             if (!new_data)
-                throw_except<out_of_memory_error>("Out of memory");
+                throw_except<out_of_memory_error>("out of memory");
                 
-            std::memcpy(new_data, wav.data, wav.subchunk2Size);
+            std::memcpy(new_data, wav.data, static_cast<std::size_t>(wav.subchunk2Size));
             
             if (data)
                 m_allocator->deallocate(data);
@@ -11076,7 +11235,10 @@ namespace tc
         }
 
         {      
-            data = (char*) m_allocator->allocate(static_cast<std::size_t>(subchunk2Size));
+            data = static_cast<char*>(
+                m_allocator->allocate(static_cast<std::size_t>(subchunk2Size))
+            );
+            
             if (!data)
             {
                 throw_except<out_of_memory_error>("Out of memory");

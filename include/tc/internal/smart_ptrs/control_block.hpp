@@ -109,13 +109,33 @@ class obj_inline_control_block : public control_block {
         Tvalue m_obj;
     };
 public:
+    /**
+     * 
+     */
     template<typename... Args>
     obj_inline_control_block(tca::allocator* alloc, Args&&... args) : control_block(alloc) {
         new (&m_obj) Tvalue(std::forward<Args>(args)...);
-    };
-    void destroy_object() {m_obj.~Tvalue();}
-    ~obj_inline_control_block() {}
-    T* get_object() {return &m_obj;}
+    }
+    
+    /**
+     * 
+     */
+    void destroy_object() {
+        m_obj.~Tvalue();
+    }
+    
+    /**
+     * 
+     */
+    ~obj_inline_control_block() {
+    }
+    
+    /**
+     * 
+     */
+    T* get_object() {
+        return &m_obj;
+    }
 };
 
 } //namespace internal
@@ -137,10 +157,14 @@ class ptr_control_block : public control_block {
     //Store pointer and deleter
     tc::pair<T*, DELETER> m_pair;
 public:
-    
-    ptr_control_block(T* p, DELETER deleter, tca::allocator* alloc) : control_block(alloc), m_pair(p, std::move(deleter)) {
-        
-    };
+    /**
+     * 
+     */
+    ptr_control_block(T* p, DELETER deleter, tca::allocator* alloc) :
+        control_block(alloc),
+        m_pair(p, std::move(deleter))
+    {
+    }
     
     /**
      * 

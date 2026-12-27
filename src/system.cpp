@@ -35,15 +35,15 @@ namespace internal
     #if defined(__linux__) || defined(__APPLE__)
         timeval time;
         gettimeofday(&time, NULL);
-        return (timepoint) ((time.tv_sec * 1000) + (time.tv_usec / 1000));
+        return  static_cast<timepoint>((time.tv_sec * 1000) + (time.tv_usec / 1000));
     #elif _WIN32
         FILETIME ft;
         GetSystemTimeAsFileTime(&ft);
         ULARGE_INTEGER time;
         time.LowPart    = ft.dwLowDateTime;
         time.HighPart   = ft.dwHighDateTime;
-        ULONGLONG millesec = time.QuadPart / (timepoint) 10000;
-        return (timepoint) (millesec - (timepoint) 11644473600000);
+        ULONGLONG millesec = time.QuadPart / 10000u;
+        return static_cast<timepoint>(millesec - static_cast<timepoint>(11644473600000));
     #else
         #error Undefined platform
     #endif
@@ -62,11 +62,11 @@ namespace internal
         QueryPerformanceFrequency(&freeq);
         QueryPerformanceCounter(&counter);
         
-        return (timepoint) ((counter.QuadPart * NS_SECOND) / freeq.QuadPart);
+        return static_cast<timepoint>((counter.QuadPart * NS_SECOND) / freeq.QuadPart);
     #elif defined(JSTD_OS_MAC) || defined(JSTD_OS_LINUX)
 		timespec time;
         clock_gettime(CLOCK_MONOTONIC, &time);
-        return (timepoint) ((time.tv_sec * NS_SECOND) + time.tv_nsec);
+        return static_cast<timepoint>((time.tv_sec * NS_SECOND) + time.tv_nsec);
     #else
         #error Undefined OS
     #endif

@@ -184,12 +184,12 @@ public:
 
     template<typename T>
     T random::next() {
-        return (T) next();
+        return static_cast<T>( next() );
     }
 
     template<typename T>
     T random::next(const T max) {
-        T v = (T) (next<T>() % max);
+        T v = static_cast<T>( next<T>() % max );
         return v < 0 ? static_cast<T>(-v) : v;
     }
 

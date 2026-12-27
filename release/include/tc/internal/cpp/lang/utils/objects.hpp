@@ -19,7 +19,7 @@ namespace objects
 
     template<typename IT, typename HASH_FOR>
     std::size_t hashcode(IT begin, IT end, const HASH_FOR& hash_for) {
-        std::size_t hash = (std::size_t) 0xcbf29ce484222325;
+        std::size_t hash = static_cast<std::size_t>(0xcbf29ce484222325);
         while (begin != end)
         {
             hash = (hash ^ hash_for(*begin)) * 0x100000001b3;

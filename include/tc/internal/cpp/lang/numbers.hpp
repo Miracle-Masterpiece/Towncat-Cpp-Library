@@ -6,6 +6,7 @@
 #include <tc/internal/cpp/lang/traits/primitive_traits.hpp>
 #include <cstdint>
 #include <climits>
+#include <tc/internal/cpp/lang/common.hpp>
 
 namespace tc 
 {
@@ -80,14 +81,14 @@ public:
     /**
      * 
      */
-    q16(float v) : val((store_type) (v * SCALE)) {
+    q16(float v) : val(static_cast<store_type>(v * SCALE)) {
         
     }
     
     /**
      * 
      */
-    q16(double v) : val((store_type) (v * SCALE)) {
+    q16(double v) : val(static_cast<store_type>(v * SCALE)) {
         
     }
 
@@ -119,7 +120,7 @@ public:
      * 
      */
     operator float () const {
-        return (float) val / (float) SCALE;
+        return static_cast<float>(val) / static_cast<float>(SCALE);
     }
     
     /**
@@ -143,7 +144,7 @@ public:
         op_type a = val;
         op_type b = q.val;
         op_type r = (a * b) >> SCALE_SHIFT;
-        return of_raw( (store_type) r );
+        return of_raw( static_cast<store_type>(r)  );
     }
     
     /**
@@ -153,7 +154,7 @@ public:
         op_type a = val;
         op_type b = q.val;
         op_type r = ((a << SCALE_SHIFT) / b);
-        return of_raw( (store_type) r );
+        return of_raw( static_cast<store_type>(r) );
     }
 
     /**
@@ -179,7 +180,7 @@ public:
         const op_type a = val;
         const op_type b = q.val;
         const op_type r = (a * b) >> SCALE_SHIFT;
-        val = (store_type) r;
+        val = static_cast<store_type>(r);
         return *this;
     }
     /**
@@ -189,7 +190,7 @@ public:
         const op_type a = val;
         const op_type b = q.val;
         const op_type r = ((a << SCALE_SHIFT) / b);
-        val = (store_type) r;
+        val = static_cast<store_type>(r);
         return *this;
     }
     
@@ -239,7 +240,7 @@ public:
      */
     template<typename CHAR_T>
     bool is_digit10(const CHAR_T& ch) {
-        return ch >= (CHAR_T) '0' && ch <= (CHAR_T) '9';
+        return ch >= static_cast<CHAR_T>('0') && ch <= static_cast<CHAR_T>('9');
     }
     
     /**
@@ -248,9 +249,9 @@ public:
     template<typename CHAR_T>
     bool is_digit16(const CHAR_T& ch) {
         return
-            (ch >= (CHAR_T) '0' && ch <= (CHAR_T) '9') ||
-            (ch >= (CHAR_T) 'a' && ch <= (CHAR_T) 'f') ||
-            (ch >= (CHAR_T) 'A' && ch <= (CHAR_T) 'F');
+            (ch >= static_cast<CHAR_T>('0') && ch <= static_cast<CHAR_T>('9')) ||
+            (ch >= static_cast<CHAR_T>('a') && ch <= static_cast<CHAR_T>('f')) ||
+            (ch >= static_cast<CHAR_T>('A') && ch <= static_cast<CHAR_T>('F'));
     }
 
     /**
@@ -258,7 +259,7 @@ public:
      */
     template<typename CHAR_T>
     bool is_sign(const CHAR_T& ch) {
-        return ch == (CHAR_T) '-';
+        return ch == static_cast<CHAR_T>('-');
     }
 
 namespace internal
@@ -274,8 +275,8 @@ namespace internal
     }
 }
     template<typename INT_T, typename STR_T>
-    INT_T parse_int(const STR_T* s, std::size_t len = ~(std::size_t) 0) {
-        if (len == ~(std::size_t) 0)
+    INT_T parse_int(const STR_T* s, std::size_t len = npos()) {
+        if (len == npos())
         {
             len = internal::str_len(s);
         }
@@ -296,7 +297,7 @@ namespace internal
                 }
                 throw_except<number_format_exception>("Invalid integer string");
             }
-            result += (INT_T) ((s[i] - 48 /* a.k.a '0' */ ) * digit);
+            result += static_cast<INT_T>((s[i] - 48 /* a.k.a '0' */ ) * digit);
             digit *= 10;
         }
 
@@ -304,8 +305,8 @@ namespace internal
     }
 
     template<typename FLOAT_T, typename STR_T>
-    FLOAT_T parse_float(const STR_T* s, std::size_t len = ~(std::size_t) 0) {
-        if (len == ~(std::size_t) 0)
+    FLOAT_T parse_float(const STR_T* s, std::size_t len = npos()) {
+        if (len == npos())
         {
             len = internal::str_len(s);
         }
@@ -348,14 +349,14 @@ namespace internal
         {//parse fract part
             if (dot_index < len)
             {
-                FLOAT_T digit = (FLOAT_T) 0.1;
+                FLOAT_T digit = static_cast<float>(0.1);
                 for (std::size_t i = dot_index + 1; i < len; ++i)
                 {
                     if (!is_digit10(s[i]))
                         throw_except<number_format_exception>("Invalid floating string");
                         
                     result += (s[i] - START_NUM) * digit;
-                    digit  *= (FLOAT_T) 0.1;
+                    digit  *= static_cast<FLOAT_T>(0.1);
                 }
             }
         }

@@ -17,42 +17,19 @@ namespace utils
 
 namespace internal
 {
-    /**
-     * Recursive byte-swap for integer types.
-     *
-     * Reverses the byte order of value x of type T with size SZ bytes.
-     *
-     * @tparam T
-     *      Unsigned integer type.
-     *
-     * @tparam SZ
-     *      Size of T in bytes (must be a power of two).
-     *
-     * @param x
-     *      Value to byte-swap.
-     *
-     * @return
-     *      Byte-swapped value.
-     *
-     * @note
-     *      Recursively swaps halves: for SZ > 1, the lower and upper halves
-     *      are swapped after each is individually byte-reversed.
-     */
-    template<typename T, std::size_t SZ>
-    T bswap(T x) {
-        if (SZ == 1)
+    template<typename T>
+    T bswap0(T x) {
+        T r = 0;
+        for (std::size_t i = 0; i < sizeof(T); ++i)
         {
-            return x & (unsigned char) ~0;
+            T v = static_cast<T>(x & static_cast<unsigned char>(~0u));
+            x >>= CHAR_BIT;
+            r <<= CHAR_BIT;
+            r |= v;
         }
-        
-        const std::size_t HSZ   = SZ / 2;
-        const std::size_t HBS   = CHAR_BIT * HSZ;
-        const std::size_t HMASK = (T(1) << HBS) - T(1);
-        
-        return static_cast<T>(bswap<T, HSZ>(x & HMASK) << HBS) | bswap<T, HSZ>(x >> HBS);
+        return r;
     }
-}
-    
+}    
     /**
      * Byte-swaps an integer value.
      * 
@@ -71,8 +48,10 @@ namespace internal
      */
     template<typename T>
     T bswap(T x) {
-        typedef typename make_unsigned<T>::type U;
-        return static_cast<T>(internal::bswap<U, sizeof(U)>(static_cast<U>(x)));
+        return
+            static_cast<T>(
+                internal::bswap0(static_cast<typename tc::make_unsigned<T>::type>(x))
+            );
     }
     
     /**

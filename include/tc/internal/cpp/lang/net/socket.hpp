@@ -89,17 +89,17 @@ class tsocket {
     /**
      * 
      */
-    void set_config(int conf, bool value);
+    void set_config(unsigned int conf, bool value);
     
     /**
      * 
      */
-    bool get_config(int conf) const; 
+    bool get_config(unsigned int conf) const; 
     
     /**
      * 
      */
-    void create(inet_family family);
+    void create(inet_family::einet_family family);
     
     /**
      * 
@@ -960,8 +960,6 @@ public:
     template<typename SOCK_T>
     void tsocket<SOCK_T>::set_receive_buf(std::size_t size) {
         check_state_or_except();
-        if (size < 0)
-            throw_except<illegal_argument_exception>("receive buffer size can't be negative: %li", (long int) size);
         socket_option opt;
         opt.int_value = size;
         _impl.set_socket_option(socket_option::bsd::SO_RCVBUF_, opt);
@@ -976,8 +974,6 @@ public:
     template<typename SOCK_T>
     void tsocket<SOCK_T>::set_send_buf_size(std::size_t size) {
         check_state_or_except();
-        if (size < 0)
-            throw_except<illegal_argument_exception>("send buffer size can't be negative: %li", (long int) size);
         socket_option opt;
         opt.int_value = size;
         _impl.set_socket_option(socket_option::bsd::SO_SNDBUF_, opt);
@@ -990,7 +986,7 @@ public:
     }
 
     template<typename SOCK_T>
-    void tsocket<SOCK_T>::set_config(int conf, bool value) {
+    void tsocket<SOCK_T>::set_config(unsigned int conf, bool value) {
         if (value)
             _configure |= conf;
         else 
@@ -998,7 +994,7 @@ public:
     }
     
     template<typename SOCK_T>
-    bool tsocket<SOCK_T>::get_config(int conf) const {
+    bool tsocket<SOCK_T>::get_config(unsigned int conf) const {
         return _configure & conf;
     }
 
@@ -1009,7 +1005,7 @@ public:
 
     template<typename SOCK_T>
     tsocket<SOCK_T>::tsocket(unsigned int port, int backlog) : _impl(), _configure(0) {
-        bind(inet_address(inet_family::IPV4), port);
+        bind(inet_address(inet_family::ipv4), port);
         listen(backlog);
     }
 
@@ -1042,7 +1038,7 @@ public:
     }
     
     template<typename SOCK_T>
-    void tsocket<SOCK_T>::create(inet_family family) {
+    void tsocket<SOCK_T>::create(inet_family::einet_family family) {
         _impl.create(family);
         set_config(IS_CREATED, true);
     }
@@ -1073,7 +1069,7 @@ public:
 
     template<typename SOCK_T>
     void tsocket<SOCK_T>::bind(unsigned int port) {
-        bind(inet_address(inet_family::IPV4), port);
+        bind(inet_address(inet_family::ipv4), port);
     }
     
     template<typename SOCK_T>
@@ -1085,6 +1081,7 @@ public:
         
         if (!is_created())
             create(address.get_family());
+            
         _impl.bind(address, port);
         set_config(IS_BINDED, true);
 

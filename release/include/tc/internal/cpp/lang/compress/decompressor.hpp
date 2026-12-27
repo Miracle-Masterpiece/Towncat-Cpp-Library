@@ -28,6 +28,16 @@ protected:
      */
     std::size_t input_size;
 
+    /**
+     * 
+     */
+    bool finished;
+
+    /**
+     * 
+     */
+    void finish();
+
 public:
     /**
      * 
@@ -43,6 +53,11 @@ public:
      * 
      */
     decompressor& operator=(decompressor&&);
+
+    /**
+     * 
+     */
+    bool is_finished() const;
 
     /**
      * Устанавливает буфер с входными (закодированными) данными.

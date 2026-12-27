@@ -14,116 +14,15 @@ struct in6_addr;
 namespace tc
 {
 
-class inet_family {
-    int m_value;
-public:
-    // 
-    // 
-    // 
-    constexpr inet_family(int value = 0) : m_value(value) {}
-    
-    // 
-    // 
-    // 
-    inet_family(const inet_family& f) : m_value(f.m_value) {}
-    
-    // 
-    // 
-    // 
-    inet_family(inet_family&& f) : m_value(f.m_value) {}
-    
-    // 
-    // 
-    // 
-    inet_family& operator= (const inet_family& f) { m_value = f.m_value; return *this;}
-    
-    // 
-    // 
-    // 
-    inet_family& operator= (inet_family&& f) { m_value = f.m_value; return *this;}
-    
-    // 
-    // 
-    // 
-    bool operator==(const inet_family& f) const {return m_value == f.m_value;}
-    
-    // 
-    // 
-    // 
-    bool operator!=(const inet_family& f) const {return m_value != f.m_value;};
-    
-    // 
-    // 
-    // 
-    operator int() const {return m_value;}
-
-    // 
-    // NO IP
-    // 
-    static const inet_family NONE;
-    
-    // 
-    // Internet protocol v4
-    // 
-    static const inet_family IPV4;
-    
-    // 
-    // Internet protocol v6
-    // 
-    static const inet_family IPV6;
-};
-
-
-
-namespace internal
+namespace inet_family
 {
-namespace net
-{
-
-/**
- * C-структура для представления IPv4-адреса.
- * Обеспечивает доступ к данным как в виде массива байт, так и целого числа.
- */
-struct ipv4_addr {
-    union {
-        /**
-         * Представление адреса как массива 4 байт.
-         */
-        uint8_t m_byte_view[4];
-
-        /**
-         * Представление адреса как одного 32-битного целого числа.
-         */
-        uint32_t m_int_view;
+    enum einet_family
+    {
+        none = 0,
+        ipv4,
+        ipv6
     };
-};
-
-/**
- * C-структура для представления IPv6-адреса.
- * Обеспечивает доступ к данным в разных разрядностях.
- */
-struct ipv6_addr {
-    union {
-        /**
-         * Представление адреса как массива из 16 байт.
-         */
-        uint8_t m_byte_view[16];
-
-        /**
-         * Представление адреса как массива из 8 16-битных слов.
-         */
-        uint16_t m_short_view[8];
-
-        /**
-         * Представление адреса как массива из 4 32-битных слов.
-         */
-        uint32_t m_int_view[4];
-    };
-};
-
-}//namespace net
-
-}//namespace internal
+}//namespace inet_family
 
 /**
  * Представляет IP-адрес (IPv4 или IPv6).
@@ -134,39 +33,26 @@ protected:
     /**
      * Размер буфера для хранения имени хоста.
      */
-    static const int64_t HOST_BUFFER_SIZE = 64;
+    static const unsigned HOST_BUFFER_SIZE = 64;
 
     /**
      * Объединение для хранения IPv4 или IPv6-адреса.
      */
-    union {
-        union {
-            /**
-             * IPv4 представление адреса.
-             */
-            internal::net::ipv4_addr IPv4;
+    union
+    {
+        uint8_t  v4[4];
+        uint16_t v6[8];
+    } m_addr;
 
-            /**
-             * IPv6 представление адреса.
-             */
-            internal::net::ipv6_addr IPv6;
-        };
-
-        /**
-         * Универсальный буфер для хранения IP-данных.
-         */
-        char m_data_buffer[(sizeof(IPv4) < sizeof(IPv6)) ? sizeof(IPv6) : sizeof(IPv4)];
-    };
+    /**
+     * Семейство IP (IPv4, IPv6 или NONE).
+     */
+    inet_family::einet_family m_family;
 
     /**
      * Имя хоста (если было разрешено).
      */
     char m_host_name[HOST_BUFFER_SIZE];
-
-    /**
-     * Семейство IP (IPv4, IPv6 или NONE).
-     */
-    inet_family family;
 
 public:
     /**
@@ -178,7 +64,7 @@ public:
     /**
      * Конструктор с указанием семейства IP.
      */
-    inet_address(inet_family family);
+    inet_address(inet_family::einet_family family);
 
     /**
      * Конструктор, принимающий строку IP-адреса.
@@ -213,26 +99,12 @@ public:
     /**
      * Возвращает семейство IP (IPv4, IPv6 или NONE).
      */
-    inet_family get_family() const;
+    inet_family::einet_family get_family() const;
 
     /**
      * Возвращает имя хоста, если оно определено.
      */
     const char* get_host_name() const;
-
-    /**
-     * Преобразует адрес в строку.
-     *
-     * @param buf 
-     *      Выходной буфер
-     * 
-     * @param bufsize 
-     *      Размер буфера
-     * 
-     * @return 
-     *      Количество записанных символов (без учёта завершающего '\0')
-     */
-    int to_string(char buf[], std::size_t bufsize) const;
 
     /**
      * Вычисляет хеш-код адреса.
@@ -294,7 +166,7 @@ public:
      *
      * @param family семейство IP
      */
-    static inet_address localhost(inet_family family);
+    static inet_address localhost(inet_family::einet_family family);
 
     /**
      * Преобразует IPv4-адрес в строку.

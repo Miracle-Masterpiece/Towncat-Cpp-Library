@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<style>
+  body { margin: 0; background: #1e1e1e; color: #fff; font-family: sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; overflow: hidden; }
+  img { max-width: 90vw; max-height: 80vh; image-rendering: pixelated; border: 1px solid #444; }
+  #info { margin-top: 10px; font-size: 16px; }
+</style>
+</head>
+<body>
+  <div id="info">Перетащите папку или выделенные изображения сюда</div>
+  <img id="viewer" style="display:none;">
+
+<script>
+  let images = [];
+  let index = 0;
+  const imgEl = document.getElementById('viewer');
+  const infoEl = document.getElementById('info');
+
+  window.addEventListener('dragover', e => e.preventDefault());
+  window.addEventListener('drop', e => {
+    e.preventDefault();
+    const files = Array.from(e.dataTransfer.files)
+      .filter(f => f.type.startsWith('image/'))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    
+    if (files.length > 0) {
+      images.forEach(url => URL.revokeObjectURL(url));
+      images = files.map(f => URL.createObjectURL(f));
+      index = 0;
+      imgEl.style.display = 'block';
+      update();
+    }
+  });
+
+  window.addEventListener('wheel', e => {
+    if (images.length === 0) return;
+    index = (index + (e.deltaY > 0 ? 1 : -1) + images.length) % images.length;
+    update();
+  });
+
+  function update() {
+    imgEl.src = images[index];
+    infoEl.textContent = `Срез: ${index + 1} / ${images.length}`;
+  }
+</script>
+</body>
+</html>

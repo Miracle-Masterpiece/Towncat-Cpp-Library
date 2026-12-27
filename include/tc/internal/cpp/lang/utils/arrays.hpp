@@ -122,7 +122,10 @@ namespace tc
 
         typedef typename remove_cv<T>::type Tvalue;
 
-        Tvalue* data = (Tvalue*) alloc->allocate_align(sizeof(T) * n, alignof(T));
+        Tvalue* data = static_cast<Tvalue*>(
+            alloc->allocate_align(sizeof(T) * n, alignof(T))
+        );
+        
         if (!data)
             return nullptr;
 
@@ -194,7 +197,10 @@ namespace tc
 
         typedef typename remove_cv<T>::type Tvalue;
 
-        Tvalue* data = (Tvalue*) alloc->allocate_align(sizeof(T) * n, alignof(T));
+        Tvalue* data = static_cast<Tvalue*>(
+            alloc->allocate_align(sizeof(T) * n, alignof(T))
+        );
+
         if (!data)
             return nullptr;
 
@@ -229,7 +235,10 @@ namespace tc
 
         typedef typename remove_cv<T>::type Tvalue;
 
-        Tvalue* data = (Tvalue*) alloc->allocate_align(sizeof(T) * n, alignof(T));
+        Tvalue* data = static_cast<Tvalue*>(
+            alloc->allocate_align(sizeof(T) * n, alignof(T))
+        );
+        
         if (!data)
             return nullptr;
 
@@ -402,7 +411,10 @@ namespace tc
         
         typedef typename remove_cv<T>::type Tvalue;
 
-        Tvalue* data = (Tvalue*) alloc->allocate_align(sizeof(T) * len, alignof(T));
+        Tvalue* data = static_cast<Tvalue*>(
+            alloc->allocate_align(sizeof(T) * len, alignof(T))
+        );
+        
         if (!data)
         {
             return nullptr;
@@ -452,7 +464,10 @@ namespace tc
 
         typedef typename remove_cv<T>::type Tvalue;
 
-        Tvalue* data = (Tvalue*) alloc->allocate_align(sizeof(T) * len, alignof(T));
+        Tvalue* data = static_cast<Tvalue*>(
+            alloc->allocate_align(sizeof(T) * len, alignof(T))
+        );
+        
         if (!data)
         {
             return nullptr;
@@ -473,7 +488,10 @@ namespace tc
             
         typedef typename remove_cv<T>::type Tvalue;
 
-        Tvalue* data = (Tvalue*) alloc->allocate_align(sizeof(T) * src.size(), alignof(T));
+        Tvalue* data = static_cast<Tvalue*>(
+            alloc->allocate_align(sizeof(T) * src.size(), alignof(T))
+        );
+        
         if (!data)
         {
             return nullptr;

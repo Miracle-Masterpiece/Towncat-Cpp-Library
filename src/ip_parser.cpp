@@ -93,7 +93,7 @@ namespace internal
 
     inet_address ip_parser::parse_v4() {
 
-        uint8_t parts[4];
+        std::uint8_t parts[4];
         std::size_t part = 0;
 
         for (std::size_t i = 0; i < 8; ++i)
@@ -115,12 +115,12 @@ namespace internal
             {
                 if ((tok.kind != token_kind::NUMBER) || (tok.dec < 0 || tok.dec > 255))
                     goto ERR;
-                parts[part++] = (uint8_t) (tok.dec & 0xFF);
+                parts[part++] = static_cast<std::uint8_t>(tok.dec & 0xFF);
             }
             
             continue;
             ERR:
-                throw_except<illegal_argument_exception>("Invalid ipv4 address '%s'", str);
+                throw_except<illegal_argument_exception>("invalid ipv4 address '%s'", str);
         }
         
         return inet_address::as_ip4(parts, 4);
@@ -138,12 +138,12 @@ namespace internal
             if (tok.kind == token_kind::COLON2)
             {
                 if (double_colon_pos != -1)
-                    throw_except<illegal_argument_exception>("Invalid ipv6 address '%s'", str);
+                    throw_except<illegal_argument_exception>("invalid ipv6 address '%s'", str);
                 double_colon_pos = pos;
             }
             else if (tok.kind == token_kind::NUMBER)
             {
-                parts[pos++] = (uint16_t) (tok.hex & 0xFFFF);
+                parts[pos++] = static_cast<uint16_t>(tok.hex & 0xFFFF);
             }
         }
 
@@ -158,16 +158,16 @@ namespace internal
         else
         {
             if (pos != 8)
-                throw_except<illegal_argument_exception>("Invalid ipv6 address '%s'", str);
+                throw_except<illegal_argument_exception>("invalid ipv6 address '%s'", str);
         }
 
         return inet_address::as_ip6(parts, 8);
     }
 
-    inet_address ip_parser::parse(inet_family family) {
-        if (family == inet_family::IPV4) return parse_v4();
-        if (family == inet_family::IPV6) return parse_v6();
-        throw make_except<illegal_argument_exception>("%d is not inet family", (int) family);
+    inet_address ip_parser::parse(inet_family::einet_family family) {
+        if (family == inet_family::ipv4) return parse_v4();
+        if (family == inet_family::ipv6) return parse_v6();
+        throw make_except<illegal_argument_exception>("%d is not inet family", static_cast<int>(family));
     }
     
 

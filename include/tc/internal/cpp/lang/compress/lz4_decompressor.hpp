@@ -34,10 +34,10 @@ class lz4_decompressor : public decompressor {
     static const std::size_t WINDOW_SIZE = 1 << 16;
 
     // 
-    std::size_t WINDOW_MASK = WINDOW_SIZE - 1;
+    static const std::size_t WINDOW_MASK = WINDOW_SIZE - 1;
 
     // 
-    std::size_t MATCH_LENGTH = sizeof(u32);
+    static const std::size_t MATCH_LENGTH = sizeof(u32);
 
     // Окно, куда сохраняются последние N-байт
     char window[WINDOW_SIZE];
@@ -70,9 +70,7 @@ class lz4_decompressor : public decompressor {
     void set_state(enum lz4_decompressor::state state);
 
     // 
-    unsigned char read_char() {
-        return (unsigned char) input[rp++];
-    }
+    unsigned char read_char();
 
     // 
     void read_tok();

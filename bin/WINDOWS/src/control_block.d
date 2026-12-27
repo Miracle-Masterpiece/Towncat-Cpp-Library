@@ -14,4 +14,5 @@ bin/WINDOWS/src/control_block.o: src/control_block.cpp \
   include/tc/internal/cpp/lang/exceptions.hpp \
   include/tc/internal/cpp/lang/stacktrace/stacktrace.hpp \
   include/tc/internal/cpp/lang/utils/cond_compile.hpp \
+  include/tc/internal/cpp/lang/common.hpp \
   include/tc/internal/cpp/lang/utils/limits.hpp

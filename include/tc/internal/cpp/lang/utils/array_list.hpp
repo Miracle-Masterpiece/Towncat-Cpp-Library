@@ -1261,7 +1261,10 @@ public:
         if (new_capacity <= m_capacity)
             return;
         
-        Evalue* new_data = (Evalue*) m_allocator->allocate_align(sizeof(E) * new_capacity, alignof(E));
+        Evalue* new_data = static_cast<Evalue*>(
+            m_allocator->allocate_align(sizeof(E) * new_capacity, alignof(E))
+        );
+        
         if(!new_data)
             throw_except<out_of_memory_error>("Out of memory");
 

@@ -40,7 +40,9 @@ namespace tca
         m_alignas           = align;
         m_data              = data;
         {//выравнивание адреса
-            std::uintptr_t padding = calc_padding_for((uintptr_t) m_data, (uintptr_t) m_alignas);
+            std::uintptr_t padding = calc_padding_for(
+                reinterpret_cast<uintptr_t>(m_data), reinterpret_cast<uintptr_t>(m_alignas)
+            );
             m_start = static_cast<void*>(static_cast<unsigned char*>(m_data) + padding);
             TC_ALIGN_ASSERT(m_start, m_alignas);
             m_free_size = length - padding;
@@ -134,8 +136,13 @@ namespace tca
     void arena_free_list_allocator::unlink(memblock* block) {
         assert(block != nullptr);
         block->m_free = false;
+        #ifndef NDEBUG
         memblock* removed = m_tree.remove_entry(block);
+        // verify that the pointer returned is the same one we deleted; otherwise, something went wrong.
         assert(removed == block);
+        #else
+        m_tree.remove_entry(block)
+        #endif
     }
 
     arena_free_list_allocator::~arena_free_list_allocator() {
@@ -143,8 +150,8 @@ namespace tca
     }
 
     void* arena_free_list_allocator::allocate(std::size_t sz) {
-        void* const p = allocate_align(sz, m_alignas);
-        assert(((std::uintptr_t) p % m_alignas) == 0);
+        void* p = allocate_align(sz, m_alignas);
+        TC_ALIGN_ASSERT(p, m_alignas);
         return p;
     }
         

@@ -15,8 +15,8 @@ bin/WINDOWS/src/imstream.o: src/imstream.cpp \
   include/tc/internal/cpp/lang/exceptions.hpp \
   include/tc/internal/cpp/lang/stacktrace/stacktrace.hpp \
   include/tc/internal/cpp/lang/utils/cond_compile.hpp \
+  include/tc/internal/cpp/lang/common.hpp \
   include/tc/internal/cpp/lang/utils/limits.hpp \
   include/tc/internal/allocators/allocator.hpp \
   include/tc/internal/allocators/base_allocator.hpp \
-  include/tc/internal/cpp/lang/common.hpp \
   include/tc/internal/cpp/lang/math.hpp

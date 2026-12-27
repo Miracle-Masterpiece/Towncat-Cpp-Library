@@ -5,32 +5,37 @@
 #include <tc/internal/cpp/lang/io/ostream.hpp>
 #include <tc/internal/cpp/lang/system.hpp>
 #include <tc/internal/cpp/lang/exceptions.hpp>
-#include <cstring>
+#include <cassert>
 
 namespace tc
 {
 namespace log
 {
-    logger::logger() :
-        m_out(nullptr)
+    logger::logger(tca::allocator* alloc) :
+        m_out(nullptr),
+        m_buffer(alloc)
     {
     }
 
-    logger::logger(ostream* out) :
-        m_out(out)
+    logger::logger(ostream* out, tca::allocator* alloc) :
+        m_out(out),
+        m_buffer(alloc)
     {
         JSTD_DEBUG_CODE(check_non_null(out));
     }
     
     logger::logger(logger&& l) :
-        m_out(l.m_out)
+        m_out(l.m_out),
+        m_buffer(std::move(l.m_buffer))
     {
+        l.m_out = nullptr;
     }
     
     logger& logger::operator= (logger&& l) {
-        if (&l != this) {
-            l       = l.m_out;
-            l.m_out = nullptr;
+        if (&l != this)
+        {
+            std::swap(m_out,    l.m_out);
+            std::swap(m_buffer, l.m_buffer);
         }
         return *this;
     }
@@ -39,42 +44,50 @@ namespace log
 
     }
 
-    void logger::message(level lvl, const char* msg) {
-        JSTD_DEBUG_CODE(check_non_null(msg));
+    void logger::message(level::elevel lvl, const char* msg) {
+        JSTD_DEBUG_CODE
+        (
+            check_non_null(msg)
+        );
 
-        const std::size_t RESULT_BUFFER_SIZE = 129;
-        char result[RESULT_BUFFER_SIZE];
-        int result_size = 0;
+        const char* level_str = nullptr;
 
-        tc::string strdate = date::now().to_string();
-
-        switch (lvl) {
-            case level::INFO : {
-                result_size = std::snprintf(result, RESULT_BUFFER_SIZE, "[INFO] (%s) %s\n", strdate.c_str(), msg);
+        switch (lvl)
+        {
+            case level::info:    level_str = "[INFO]";
                 break;
-            }
-            case level::WARN : {
-                result_size = std::snprintf(result, RESULT_BUFFER_SIZE, "[WARNING] (%s) %s\n", strdate.c_str(), msg);
+            case level::warning: level_str = "[WARNING]";
                 break;
-            }
-            case level::ERROR : {
-                result_size = std::snprintf(result, RESULT_BUFFER_SIZE, "[ERROR] (%s) %s\n", strdate.c_str(), msg);
+            case level::errror:  level_str = "[ERROR]";
                 break;
-            }
-            case level::EXCEPT : {
-                result_size = std::snprintf(result, RESULT_BUFFER_SIZE, "[EXCEPTION] (%s) %s\n", strdate.c_str(), msg);
+            case level::except:  level_str = "[EXCEPT]";
                 break;
-            }
+            default:
+                level_str = "[UNDEFINED]";
         }
 
+        tca::allocator* alloc = m_buffer.get_allocator();
+        tc::string strdate = date::now().to_string(alloc);
+        
+        m_buffer.clear();
+        m_buffer
+        .append(level_str)
+        .append(' ')
+        .append('(')
+        .append(strdate)
+        .append(')')
+        .append(' ')
+        .append(msg)
+        .append('\n');
+        
         if (m_out == nullptr)
         {
-            system::tsprintf(result);
+            system::tsprintf("%s", m_buffer.c_str());
         }
         else
         {
             try {
-                m_out->write(result, (std::size_t) result_size);
+                m_out->write(m_buffer.c_str(), m_buffer.length());
             } catch (const io_exception& e) {
                 system::tsprintf("%s\n", e.cause());
                 e.print_stack_trace();
@@ -84,19 +97,20 @@ namespace log
     }
 
     void logger::warn(const char* msg) {
-        message(level::WARN, msg);
+        message(level::warning, msg);
     }
 
     void logger::info(const char* msg) {
-        message(level::INFO, msg);
+        message(level::info, msg);
     }
     
     void logger::error(const char* msg) {
-        message(level::ERROR, msg);
+        message(level::errror, msg);
     }
 
     void logger::except(const throwable& t) {
-        message(level::EXCEPT, t.cause());
+        message(level::except, t.cause());
     }
+
 } //namespace log
 } //namespace tc

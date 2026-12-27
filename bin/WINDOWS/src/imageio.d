@@ -16,8 +16,8 @@ bin/WINDOWS/src/imageio.o: src/imageio.cpp \
   include/tc/internal/cpp/lang/exceptions.hpp \
   include/tc/internal/cpp/lang/stacktrace/stacktrace.hpp \
   include/tc/internal/cpp/lang/utils/cond_compile.hpp \
-  include/tc/internal/cpp/lang/utils/limits.hpp \
   include/tc/internal/cpp/lang/common.hpp \
+  include/tc/internal/cpp/lang/utils/limits.hpp \
   include/tc/internal/cpp/lang/math.hpp \
   include/tc/internal/cpp/lang/io/istream.hpp \
   include/tc/internal/cpp/lang/errors.hpp \
@@ -29,7 +29,7 @@ bin/WINDOWS/src/imageio.o: src/imageio.cpp \
   include/tc/internal/cpp/lang/types.hpp \
   include/tc/internal/cpp/lang/utils/arrays.hpp \
   include/tc/internal/cpp/lang/io/file_filter.hpp \
-  include/tc/internal/cpp/lang/io/constants.hpp \
+  include/tc/internal/cpp/lang/io/constants.hpp include/tc/string.hpp \
   include/tc/internal/cpp/lang/utils/unique_ptr.hpp \
   include/tc/internal/cpp/lang/traits/relatoship_traits.hpp \
   include/tc/internal/cpp/lang/traits/type_properties.hpp \

@@ -76,7 +76,7 @@ private:
     /**
      * Идентификатор текущего потока.
      */
-    std::size_t m_thread_id;
+    unsigned long long m_thread_id;
 
     /**
      * Имя потока.
@@ -91,7 +91,7 @@ private:
     /**
      * Статическая переменная, увеличивающаяся каждый раз, когда вызывается любой конструктор этого класса.
      */
-    static std::size_t total_threads;
+    static unsigned long long total_threads;
 
     /**
      * Глобальный мьютекс для операций между потоков. 

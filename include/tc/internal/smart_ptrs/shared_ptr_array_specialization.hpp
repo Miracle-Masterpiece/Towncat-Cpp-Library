@@ -300,7 +300,10 @@ public:
     shared_ptr<T[]>::shared_ptr(T* arr, DELETER deleter, tca::allocator* allocator) {
         typedef internal::ptr_control_block<T, DELETER> control_block_type;
 
-        control_block_type* control = (control_block_type*) allocator->allocate_align(sizeof(control_block_type), alignof(control_block_type));
+        control_block_type* control = static_cast<control_block_type*>(
+            allocator->allocate_align(sizeof(control_block_type), alignof(control_block_type))
+        );
+        
         if (!control)
             throw_except<out_of_memory_error>("out of memory");
 

@@ -72,7 +72,7 @@ private:
     static dummy test(const BASE_T* v);
     static char test(const void* v);
 public:
-    static const bool value = sizeof(test((DERIVED_T*) 1)) == sizeof(dummy);
+    static const bool value = sizeof( test( reinterpret_cast<DERIVED_T*>(1) ) ) == sizeof(dummy);
 };
 
 /**

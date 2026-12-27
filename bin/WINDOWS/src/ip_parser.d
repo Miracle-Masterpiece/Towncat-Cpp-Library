@@ -15,8 +15,8 @@ bin/WINDOWS/src/ip_parser.o: src/ip_parser.cpp \
   include/tc/internal/cpp/lang/traits/pointer_traits.hpp \
   include/tc/internal/cpp/lang/numbers.hpp \
   include/tc/internal/cpp/lang/math/math.hpp \
+  include/tc/internal/cpp/lang/common.hpp \
   include/tc/internal/cpp/lang/utils/limits.hpp \
   include/tc/internal/allocators/allocator.hpp \
   include/tc/internal/allocators/base_allocator.hpp \
-  include/tc/internal/cpp/lang/common.hpp \
   include/tc/internal/cpp/lang/math.hpp

@@ -173,7 +173,7 @@ static void calc_weights(tc::array<float>& weights, float center, int start, int
         
         float weight = mitchel(dst);
 
-        weights[i]   = weight;
+        weights[static_cast<std::size_t>(i)] = weight;
         sum_weights += weight;
     }
 
@@ -181,7 +181,7 @@ static void calc_weights(tc::array<float>& weights, float center, int start, int
     {
         for (int i = 0; i < count; ++i)
         {
-        weights[i] /= sum_weights;
+            weights[static_cast<std::size_t>(i)] /= sum_weights;
         }
     }
 }
@@ -246,12 +246,12 @@ static void init_contribution(array_view<contribution>& contrib_param, int w_in,
                 static_cast<int>( math::ceil (center + xrad) ), 0, w_in - 1
             );
             
-            contribution& contrib = contrib_param[x];
+            contribution& contrib = contrib_param[static_cast<std::size_t>(x)];
 
-            int count         = end - start + 1;
+            int count        = end - start + 1;
             contrib.start    = start;
             contrib.end      = end;
-            contrib.weights  = array<float>(count, alloc);
+            contrib.weights  = array<float>(static_cast<std::size_t>(count), alloc);
 
             // Calculate actual weights for all contributing input pixels
             calc_weights(contrib.weights, center, start, count, wscale);
@@ -329,16 +329,16 @@ static void init_contribution(array_view<contribution>& contrib_param, int w_in,
  *      calc_weights
  */
 int resize_image(const unsigned char* in, int w_in, int h_in, unsigned char* out, int w_out, int h_out, int channels, tca::allocator* alloc) {
-    tc::array_view<const unsigned char>  input (in, static_cast<std::size_t> (w_in * h_in * channels));
+    tc::array_view<const unsigned char>  input (in, static_cast<std::size_t>(w_in * h_in * channels));
     tc::array_view<unsigned char>        output(out, static_cast<std::size_t>(w_out * h_out * channels));
     
-    tc::array<float> tmp (w_out * h_in * channels, alloc);
+    tc::array<float> tmp (static_cast<std::size_t>(w_out * h_in * channels), alloc);
 
     // An attempt to reduce the number of selections. One large array is allocated that stores data for rows and columns.
-    tc::array<contribution> contributes(w_out + h_out, alloc);
+    tc::array<contribution> contributes(static_cast<std::size_t>(w_out + h_out), alloc);
     
-    tc::array_view<contribution> contrib_x (contributes.data(),  w_out);    
-    tc::array_view<contribution> contrib_y (contributes.data() + w_out, h_out);
+    tc::array_view<contribution> contrib_x (contributes.data(),  static_cast<std::size_t>(w_out));    
+    tc::array_view<contribution> contrib_y (contributes.data() + w_out, static_cast<std::size_t>(h_out));
 
     init_contribution(contrib_x, w_in, w_out, alloc);
     init_contribution(contrib_y, h_in, h_out, alloc);
@@ -349,7 +349,7 @@ int resize_image(const unsigned char* in, int w_in, int h_in, unsigned char* out
             for (int x = 0; x < w_out; ++x)
             {
                 int idx = (x + y * w_out) * channels;
-                contribution& contrib = contrib_x[x];
+                contribution& contrib = contrib_x[static_cast<std::size_t>(x)];
                 for (int c = 0; c < channels; ++c)
                 {
                     float result = 0;
@@ -358,9 +358,9 @@ int resize_image(const unsigned char* in, int w_in, int h_in, unsigned char* out
                     {
                         int from_x   = contrib.start + i;
                         int from_idx = (from_x + y * w_in) * channels;
-                        result += static_cast<float>(input[from_idx + c]) * contrib.weights[i];
+                        result += static_cast<float>(input[static_cast<std::size_t>(from_idx + c)]) * contrib.weights[static_cast<std::size_t>(i)];
                     }
-                    tmp[idx + c] = result;
+                    tmp[static_cast<std::size_t>(idx + c)] = result;
                 }
             }
         }
@@ -372,7 +372,7 @@ int resize_image(const unsigned char* in, int w_in, int h_in, unsigned char* out
             for (int y = 0; y < h_out; ++y)
             {
                 int idx = (x + y * w_out) * channels;
-                const contribution& contrib = contrib_y[y];
+                const contribution& contrib = contrib_y[static_cast<std::size_t>(y)];
                 for (int c = 0; c < channels; ++c)
                 {
                     float result = 0;
@@ -381,9 +381,9 @@ int resize_image(const unsigned char* in, int w_in, int h_in, unsigned char* out
                     {
                         int from_y   = contrib.start + i;
                         int from_idx = (x + from_y * w_out) * channels;
-                        result += tmp[from_idx + c] * contrib.weights[i];
+                        result += tmp[static_cast<std::size_t>(from_idx + c)] * contrib.weights[static_cast<std::size_t>(i)];
                     }
-                    output[idx + c] = static_cast<unsigned char>(math::round(math::clamp(result, 0.0f, 255.0f)));
+                    output[static_cast<std::size_t>(idx + c)] = static_cast<unsigned char>(math::round(math::clamp(result, 0.0f, 255.0f)));
                 }
             }
         }
@@ -466,13 +466,13 @@ int resize_image_alpha(const unsigned char* in, int w_in, int h_in, unsigned cha
     tc::array_view<const unsigned char>  input (in, static_cast<std::size_t> (w_in * h_in * channels));
     tc::array_view<unsigned char>        output(out, static_cast<std::size_t>(w_out * h_out * channels));
     
-    tc::array<float> tmp (w_out * h_in * channels, alloc);
+    tc::array<float> tmp (static_cast<std::size_t>(w_out * h_in * channels), alloc);
 
     // An attempt to reduce the number of selections. One large array is allocated that stores data for rows and columns.
-    tc::array<contribution> contributes(w_out + h_out, alloc);
+    tc::array<contribution> contributes(static_cast<std::size_t>(w_out + h_out), alloc);
     
-    tc::array_view<contribution> contrib_x (contributes.data(),         w_out);    
-    tc::array_view<contribution> contrib_y (contributes.data() + w_out, h_out);
+    tc::array_view<contribution> contrib_x (contributes.data(),         static_cast<std::size_t>(w_out));    
+    tc::array_view<contribution> contrib_y (contributes.data() + w_out, static_cast<std::size_t>(h_out));
 
     init_contribution(contrib_x, w_in, w_out, alloc);
     init_contribution(contrib_y, h_in, h_out, alloc);
@@ -483,7 +483,7 @@ int resize_image_alpha(const unsigned char* in, int w_in, int h_in, unsigned cha
             for (int x = 0; x < w_out; ++x)
             {
                 int idx = (x + y * w_out) * channels;
-                contribution& contrib = contrib_x[x];
+                contribution& contrib = contrib_x[static_cast<std::size_t>(x)];
                 for (int c = 0; c < channels; ++c)
                 {
                     float result = 0;
@@ -492,18 +492,18 @@ int resize_image_alpha(const unsigned char* in, int w_in, int h_in, unsigned cha
                     {
                         int from_x   = contrib.start + i;
                         int from_idx = (from_x + y * w_in) * channels;
-                        float pixel = static_cast<float>(input[from_idx + c]);
+                        float pixel = static_cast<float>(input[static_cast<std::size_t>(from_idx + c)]);
                         
                         if (alpha_index >= 0 && c != alpha_index)
                         {
-                            float a = static_cast<float>(input[from_idx + alpha_index]) / 255.0f;
+                            float a = static_cast<float>(input[static_cast<std::size_t>(from_idx + alpha_index)]) / 255.0f;
                             pixel *= a;
                         }
 
-                        result += pixel * contrib.weights[i];
+                        result += pixel * contrib.weights[static_cast<std::size_t>(i)];
 
                     }
-                    tmp[idx + c] = result;
+                    tmp[static_cast<std::size_t>(idx + c)] = result;
                 }
             }
         }
@@ -515,7 +515,7 @@ int resize_image_alpha(const unsigned char* in, int w_in, int h_in, unsigned cha
             for (int y = 0; y < h_out; ++y)
             {
                 int idx = (x + y * w_out) * channels;
-                const contribution& contrib = contrib_y[y];
+                const contribution& contrib = contrib_y[static_cast<std::size_t>(y)];
                 
                 float pixels[MAX_CHANNELS] = {0.0f};
                 for (int c = 0; c < channels; ++c)
@@ -525,19 +525,19 @@ int resize_image_alpha(const unsigned char* in, int w_in, int h_in, unsigned cha
                     {
                         int from_y   = contrib.start + i;
                         int from_idx = (x + from_y * w_out) * channels;
-                        pixels[c]   += tmp[from_idx + c] * contrib.weights[i];
+                        pixels[static_cast<std::size_t>(c)]   += tmp[static_cast<std::size_t>(from_idx + c)] * contrib.weights[static_cast<std::size_t>(i)];
                     }
                 }
                 
                 float alpha = 1.0f;
                 if (alpha_index >= 0)
                 {
-                    alpha = pixels[alpha_index] / 255.0f;
+                    alpha = pixels[static_cast<std::size_t>(alpha_index)] / 255.0f;
                 }
 
                 for (int c = 0; c < channels; ++c)
                 {
-                    float pixel = pixels[c];
+                    float pixel = pixels[static_cast<std::size_t>(c)];
                     if (alpha_index >= 0 && c != alpha_index)
                     {
                         if (alpha >= 0.001f)
@@ -549,7 +549,7 @@ int resize_image_alpha(const unsigned char* in, int w_in, int h_in, unsigned cha
                             pixel = 0.0f;
                         }
                     }
-                    output[idx + c] = static_cast<unsigned char>(math::round(math::clamp(pixel, 0.0f, 255.0f)));
+                    output[static_cast<std::size_t>(idx + c)] = static_cast<unsigned char>(math::round(math::clamp(pixel, 0.0f, 255.0f)));
                 }
                 
             }

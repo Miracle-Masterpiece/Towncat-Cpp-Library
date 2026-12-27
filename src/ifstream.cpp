@@ -37,7 +37,7 @@ namespace tc
     }
     
     ifstream::ifstream(ifstream&& stream) : istream(), m_handle(stream.m_handle) {
-        stream.m_handle      = nullptr;
+        stream.m_handle = nullptr;
     }
     
     ifstream& ifstream::operator= (ifstream&& stream) {

@@ -11,13 +11,13 @@
 # include <sys/stat.h>
 # define STAT_STRUCT struct _stat
 # define STAT_FUNC(fd, ptr) _fstat(fd, ptr)
-# define FTRUNCATE(fd, size) _chsize_s(fd, size)
+# define FTRUNCATE(fd, size) _chsize_s(fd, static_cast<long long>(size))
 #elif defined(JSTD_OS_LINUX) || defined(JSTD_OS_MAC)
 # include <sys/stat.h>
 # include <unistd.h>
 # define STAT_STRUCT struct stat
 # define STAT_FUNC(fd, ptr) fstat(fd, ptr)
-# define FTRUNCATE(fd, size) ftruncate(fd, size)
+# define FTRUNCATE(fd, size) ftruncate(fd, static_cast<off_t>(size))
 #endif
 
 namespace tc
@@ -294,7 +294,6 @@ namespace tc
             internal::io::throw_error_code( error_code(errno, generic_category()) );
         }
 
-        #if 1
         JSTD_WIN_CODE
         (
             HANDLE fhandle = reinterpret_cast<HANDLE>(
@@ -320,6 +319,5 @@ namespace tc
                 internal::io::throw_error_code(error_code(errno, generic_category()));
             }
         )
-        #endif
     }
 }

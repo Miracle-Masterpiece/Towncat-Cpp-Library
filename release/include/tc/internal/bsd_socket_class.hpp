@@ -172,7 +172,7 @@ public:
     /**
      * Создаёт дескриптор сокета для указанного семейства адресов.
      */
-    void create(inet_family family) override;
+    void create(inet_family::einet_family family) override;
     
     /**
      * Сознал ли дескриптор сокета.

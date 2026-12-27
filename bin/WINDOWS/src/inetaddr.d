@@ -14,10 +14,10 @@ bin/WINDOWS/src/inetaddr.o: src/inetaddr.cpp \
   include/tc/internal/cpp/lang/traits/pointer_traits.hpp \
   include/tc/internal/cpp/lang/numbers.hpp \
   include/tc/internal/cpp/lang/math/math.hpp \
+  include/tc/internal/cpp/lang/common.hpp \
   include/tc/internal/cpp/lang/utils/limits.hpp \
   include/tc/internal/allocators/allocator.hpp \
   include/tc/internal/allocators/base_allocator.hpp \
-  include/tc/internal/cpp/lang/common.hpp \
   include/tc/internal/cpp/lang/math.hpp \
   include/tc/internal/allocators/inline_linear_allocator.hpp \
   include/tc/internal/allocators/linear_allocator.hpp \

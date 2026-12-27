@@ -10,6 +10,7 @@
 #include <tc/internal/cpp/lang/expected.hpp>
 #include <cstdint>
 #include <cstdio>
+#include <tc/internal/cpp/lang/common.hpp>
 
 #if defined(__linux__) || defined(__APPLE__)
     #include <dirent.h>
@@ -22,12 +23,6 @@ namespace tc
 
 class filesystem {
 public:
-    /**
-     * 
-     */
-    static std::size_t npos() {
-        return ~((std::size_t) 0);
-    }
 #if defined(__linux__) || defined(__APPLE__) 
     static const char FILE_SEPARATOR = '/';
 #elif defined(_WIN32)
@@ -242,7 +237,7 @@ class directory_entry {
 public:
     // Создаёт directory_entry с указанным путём.
     // Если path_length -1, то считаем, что строка заканчивается на '\0'.
-    directory_entry(const char* path, std::size_t path_length = filesystem::npos());
+    directory_entry(const char* path, std::size_t path_length = npos());
 
     // Копирует другой directory_entry. Просто копирует строку.
     directory_entry(const directory_entry& other);

@@ -4,7 +4,12 @@
 #include <cstddef>
 #include <utility>
 
-#define TC_ALIGN_ASSERT(ptr, align) assert(((uintptr_t) ptr % align) == 0)
+#ifndef NDEBUG
+# include <cassert>
+# define TC_ALIGN_ASSERT(ptr, align) assert((reinterpret_cast<uintptr_t>(ptr) % align) == 0)
+#else
+# define TC_ALIGN_ASSERT(ptr, align)
+#endif
 
 namespace tca
 {

@@ -33,7 +33,10 @@ namespace tc
     }
 
     wav_data::wav_data(const wav_data& wav) : m_allocator(wav.m_allocator) {
-        data = (char*) m_allocator->allocate( static_cast<std::size_t>(wav.subchunk2Size) );
+        data = static_cast<char*> (
+            m_allocator->allocate( static_cast<std::size_t>(wav.subchunk2Size) )
+        );
+        
         if (!data)
             throw_except<out_of_memory_error>("Out of memory");
         
@@ -76,11 +79,14 @@ namespace tc
     wav_data& wav_data::operator=(const wav_data& wav) {
         if (&wav != this)
         {
-            char* new_data = (char*) m_allocator->allocate( static_cast<std::size_t>(wav.subchunk2Size) );
+            char* new_data = static_cast<char*>(
+                m_allocator->allocate( static_cast<std::size_t>(wav.subchunk2Size) )
+            );
+            
             if (!new_data)
-                throw_except<out_of_memory_error>("Out of memory");
+                throw_except<out_of_memory_error>("out of memory");
                 
-            std::memcpy(new_data, wav.data, wav.subchunk2Size);
+            std::memcpy(new_data, wav.data, static_cast<std::size_t>(wav.subchunk2Size));
             
             if (data)
                 m_allocator->deallocate(data);
@@ -246,7 +252,10 @@ namespace tc
         }
 
         {      
-            data = (char*) m_allocator->allocate(static_cast<std::size_t>(subchunk2Size));
+            data = static_cast<char*>(
+                m_allocator->allocate(static_cast<std::size_t>(subchunk2Size))
+            );
+            
             if (!data)
             {
                 throw_except<out_of_memory_error>("Out of memory");

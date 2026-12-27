@@ -3,10 +3,7 @@
 #include <tc/internal/memory.hpp>
 #include <cstddef>
 #include <cstdint>
-
-#include <iostream>
 #include <cstdio>
-
 
 namespace tca
 {

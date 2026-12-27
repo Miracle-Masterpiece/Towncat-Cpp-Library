@@ -4,7 +4,6 @@
 
 namespace tc 
 {
-
 namespace num 
 {
     uint_float_bits float_to_uint_bits(float v) {
@@ -21,6 +20,5 @@ namespace num
         return value;
     }
 }//namespace num
-
 }//namespace jstd
 

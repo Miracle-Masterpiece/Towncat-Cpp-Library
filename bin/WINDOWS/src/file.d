@@ -9,6 +9,7 @@ bin/WINDOWS/src/file.o: src/file.cpp \
   include/tc/internal/cpp/lang/utils/utils.hpp \
   include/tc/internal/cpp/lang/numbers.hpp \
   include/tc/internal/cpp/lang/math/math.hpp \
+  include/tc/internal/cpp/lang/common.hpp \
   include/tc/internal/cpp/lang/system.hpp \
   include/tc/internal/cpp/lang/types.hpp \
   include/tc/internal/allocators/allocator.hpp \
@@ -16,7 +17,6 @@ bin/WINDOWS/src/file.o: src/file.cpp \
   include/tc/internal/cpp/lang/traits/cv_traits.hpp \
   include/tc/internal/cpp/lang/utils/arrays.hpp \
   include/tc/internal/cpp/lang/utils/comparator.hpp \
-  include/tc/internal/cpp/lang/common.hpp \
   include/tc/internal/cpp/lang/utils/objects.hpp \
   include/tc/internal/cpp/lang/utils/hash.hpp \
   include/tc/internal/cpp/lang/traits/pointer_traits.hpp \
@@ -24,7 +24,7 @@ bin/WINDOWS/src/file.o: src/file.cpp \
   include/tc/internal/cpp/lang/string.hpp \
   include/tc/internal/cpp/lang/math.hpp \
   include/tc/internal/cpp/lang/io/file_filter.hpp \
-  include/tc/internal/cpp/lang/io/constants.hpp \
+  include/tc/internal/cpp/lang/io/constants.hpp include/tc/string.hpp \
   include/tc/internal/io/filesystem.hpp \
   include/tc/internal/cpp/lang/errors.hpp \
   include/tc/internal/cpp/lang/expected.hpp \

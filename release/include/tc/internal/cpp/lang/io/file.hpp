@@ -4,33 +4,29 @@
 #include <tc/internal/cpp/lang/types.hpp>
 #include <tc/internal/cpp/lang/string.hpp>
 #include <tc/internal/cpp/lang/io/file_filter.hpp>
+#include <tc/string.hpp>
 #include <cstdint>
 
 namespace tc
 {
 
 class file {
-    
-    /**
-     * UTF-8 path
-     */
-    char _path[io::constants::MAX_LENGTH_PATH];
-    
+    string m_path;
 public:
     /**
      * 
      */
-    file();
+    file(tca::allocator* alloc = tca::get_default_allocator());
     
     /**
      * 
      */
-    file(const tc::string& path) : file(path.c_str(), path.length()) {}
+    file(const tc::string& path, tca::allocator* alloc = tca::get_default_allocator());
     
     /**
      * 
      */
-    file(const char* path, std::size_t path_length = npos());
+    file(const char* path, tca::allocator* alloc = tca::get_default_allocator());
     
     /**
      * 
@@ -295,35 +291,17 @@ public:
      * @return 
      *      Путь до папки с исполняемым файлом.
      */
-    static file runtime_path();
+    static file runtime_path(tca::allocator* alloc = tca::get_default_allocator());
 
     /**
-     * Создаёт объект файла, описывающий форматирубщей строкой.
      * 
-     * @return 
-     *      Объект файла.
      */
-    static file make(const char* format, ...);
+    static char path_separator();
     
-    /**
-     * Создаёт абсолюный путь к файлу.
-     * Например:
-     * 
-     * @code {
-     *      file f = file::make_absolute("%s", "./text.txt");
-     *      вернёт, как [путь до исполняемого файла программы]/./text.txt
-     * }
-     * 
-     * @return объект файла описывающий абсолютный путь к файлу.
-     * 
-     * @throw seсurity_exception - если доступ к файлу запрещён.
-     */
-    static file make_absolute(const char* format, ...);
-
     /**
      * Возвращает объект, описывающий родительский каталог.
      */
-    file get_parent() const;
+    file get_parent(tca::allocator* alloc = tca::get_default_allocator()) const;
 
     /**
      * Возвращает хеш-код для этого файла.
@@ -339,25 +317,12 @@ public:
     bool equals(const file& f) const;
 
     /**
-     * Добавляет путь входящего файла к этому файлу и возвращает новый файл.
-     * 
-     * @param f
-     *      Абстрактный файл, который будет добавлен к этому абстрактному файлу.
+     * Возвращает нормализованный путь.
      * 
      * @return
-     *     Абстрактный файл, путь которого состоит из этого файла плюс входящего файла.
-     * 
-     * @since 1.1
+     *      Нормализированный файл
      */
-    file plus(const file& f) const;
-
-    /**
-     * @see {@ file::plus(const file&)}
-     * @since 1.1
-     */
-    file operator+ (const file& f) const {
-        return this->plus(f);
-    }
+    file normalized() const;
 };
 
 }

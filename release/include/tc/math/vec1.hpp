@@ -9,7 +9,7 @@ namespace tc
 {
 
 template<typename Ttype>
-struct base_vec1 : detail::tvec<Ttype, 1, base_vec2<Ttype>> {
+struct base_vec1 : detail::tvec<Ttype, 1, base_vec1<Ttype>> {
     
     typedef detail::tvec<Ttype, 1, base_vec1<Ttype>> base_vec;
     typedef base_vec1<Ttype> vec1;
@@ -23,8 +23,6 @@ struct base_vec1 : detail::tvec<Ttype, 1, base_vec2<Ttype>> {
     TC_VECTOR_1_MAKE_ACCESS_FUNC(x, 0);
     TC_VECTOR_1_MAKE_ACCESS_FUNC(r, 0);
 #undef TC_VECTOR_2_MAKE_ACCESS_FUNC
-
-    vec1 x() const {return vec1(x());}
 
     tc::string to_string(tca::allocator* alloc = tca::get_default_allocator()) const {
         tc::string result(alloc);

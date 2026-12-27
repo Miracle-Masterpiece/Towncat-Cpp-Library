@@ -27,7 +27,7 @@ class lz4_compressor : public compressor {
         WRITE_OFFSET_L,
         WRITE_OFFSET_H,
         WRITE_MATCH_LEN_EXTRA,
-        FIHISHED,
+        FINISHED,
     };
 
     // 
@@ -68,11 +68,7 @@ class lz4_compressor : public compressor {
     
     // 
     // 
-    // 
-    bool finished() const;
-
-    // 
-    static const std::size_t no_val = ~ (std::size_t) 0;
+    static const std::size_t no_val = ~static_cast<std::size_t>(0);
 
     // 
     static const std::size_t TABLE_SIZE = 0xffff / 4;
@@ -173,6 +169,5 @@ public:
 };
 
 }
-
 
 #endif /* BA02FACF_D516_4679_8D5D_BDBF01904A8B */

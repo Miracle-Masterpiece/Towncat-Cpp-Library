@@ -10,6 +10,6 @@ bin/WINDOWS/src/cstr.o: src/cstr.cpp \
   include/tc/internal/cpp/lang/traits/cv_traits.hpp \
   include/tc/internal/cpp/lang/numbers.hpp \
   include/tc/internal/cpp/lang/math/math.hpp \
+  include/tc/internal/cpp/lang/common.hpp \
   include/tc/internal/cpp/lang/utils/limits.hpp \
-  include/tc/internal/cpp/lang/utils/objects.hpp \
-  include/tc/internal/cpp/lang/common.hpp
+  include/tc/internal/cpp/lang/utils/objects.hpp

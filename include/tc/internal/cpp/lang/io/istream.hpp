@@ -2,6 +2,7 @@
 #define _JSTD_CPP_LANG_IO_ISTREAM_H_
 
 #include <tc/internal/cpp/lang/errors.hpp>
+#include <tc/internal/cpp/lang/common.hpp>
 #include <cstdint>
 #include <cstddef>
 
@@ -102,7 +103,7 @@ public:
      * @return
      *      The end-of-stream sentinel value
      */
-    static std::size_t eof_value() {return (std::size_t) -1;} 
+    static std::size_t eof_value() {return npos();} 
 };
 
 }

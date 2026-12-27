@@ -2,6 +2,7 @@
 #include <tc/internal/cpp/lang/math.hpp>
 #include <utility>
 #include <cassert>
+#include <cstring>
 
 namespace tc
 {
@@ -45,6 +46,7 @@ namespace tc
     lz4_compressor& lz4_compressor::operator=(lz4_compressor&& other) {
         if (&other != this)
         {
+            compressor::operator=(std::move(other));
             std::swap(rp,           other.rp);
             std::swap(lit_start,    other.lit_start);
             std::swap(state,        other.state);
@@ -63,10 +65,12 @@ namespace tc
     }
     
     lz4_compressor::u32 lz4_compressor::read_u32(const char* in) {
-        return  ((u32) (unsigned char) in[0] << 0)   | 
-                ((u32) (unsigned char) in[1] << 8)   | 
-                ((u32) (unsigned char) in[2] << 16)  | 
-                ((u32) (unsigned char) in[3] << 24);
+        return static_cast<u32>(
+            static_cast<u32>(static_cast<unsigned char>(in[0])) << 0  |
+            static_cast<u32>(static_cast<unsigned char>(in[1])) << 8  |
+            static_cast<u32>(static_cast<unsigned char>(in[2])) << 16 |
+            static_cast<u32>(static_cast<unsigned char>(in[3])) << 24
+        );
     }
 
     /*static*/ std::size_t lz4_compressor::hash_idx(u32 val) {
@@ -74,7 +78,7 @@ namespace tc
     }
 
     void lz4_compressor::put_hash(u32 val, std::size_t pos) {
-        hash_table[hash_idx(val)] = (u16) (pos & 0xffff);
+        hash_table[hash_idx(val)] = static_cast<u16>(pos & 0xffff);
     }
 
     std::size_t lz4_compressor::from_hash(u32 val) {
@@ -85,6 +89,14 @@ namespace tc
     void lz4_compressor::set_input(const char* in, std::size_t length) {
         compressor::set_input(in, length);
         state       = state::FIND_MATCH;
+        rp          = 0;
+        lit_start   = 0;
+        lit_len     = 0;
+        lit_writed  = 0;
+        offset      = 0;
+        lit_rem     = 0;
+        match_rem   = 0;
+        match_len   = 0;
         for (std::size_t i = 0; i < TABLE_SIZE; ++i)
             hash_table[i] = 0xffffu;
     }
@@ -133,7 +145,7 @@ namespace tc
             }
             
             assert(rp >= prev);
-            u16 dst = (u16)((u16)rp - (u16)prev);
+            u16 dst = static_cast<u16>(static_cast<u16>(rp) - static_cast<u16>(prev));
 
             if (dst == 0)
             {
@@ -194,7 +206,7 @@ namespace tc
         }
         else
         {
-            lit_tok |= (char) lit_len;
+            lit_tok |= static_cast<char>(lit_len);
             lit_rem  = 0;
         }
 
@@ -209,7 +221,7 @@ namespace tc
         }
         else
         {
-            match_tok |= (char) token_match;
+            match_tok |= static_cast<char>(token_match);
             match_rem = 0;
         }
         
@@ -219,7 +231,7 @@ namespace tc
         // Иначе просто записываем литералы.
         else                set_state(state::WRITE_LITERALS);
 
-        *buf = (char) ((lit_tok << 4) | (match_tok << 0));
+        *buf = static_cast<char>((lit_tok << 4) | (match_tok << 0));
 
         return 1;
     }
@@ -230,14 +242,14 @@ namespace tc
 
         while ((writed < sz) && lit_rem >= 255)
         {
-            buf[writed++] = (char) 255;
+            buf[writed++] = static_cast<char>(255);
             lit_rem      -= 255;            
         }
 
         // Нужно записать остаток. Даже если 0, его всё равно нужно записать.
         if (writed < sz)
         {
-            buf[writed++]   = (char) lit_rem;
+            buf[writed++]   = static_cast<char>(lit_rem);
             set_state(state::WRITE_LITERALS);
             lit_rem         = 0;
         }
@@ -281,11 +293,11 @@ namespace tc
         // std::printf("offset %zu\n", offset);
         switch (part) {
         case offset_part::LOW_WORD:
-            *buf = (char) ((offset >> 0) & 0xFF);
+            *buf = static_cast<char>((offset >> 0) & 0xFF);
             set_state(state::WRITE_OFFSET_H);
             break;
         case offset_part::HIGH_WORD:
-            *buf = (char) ((offset >> 8) & 0xFF);
+            *buf = static_cast<char>((offset >> 8) & 0xFF);
             //Если длина матча равна 15, то нужно записать дополнительные байты, иначе просто искать новый матч.
             assert(match_len >= MATCH_LENGTH);
             std::size_t token_match = match_len - MATCH_LENGTH;
@@ -304,14 +316,14 @@ namespace tc
 
         while ((writed < sz) && match_rem >= 255)
         {
-            buf[writed++] = (char) 255;
+            buf[writed++] = static_cast<char>(255);
             match_rem    -= 255;
         }
 
         // Нужно записать остаток. Даже если 0, его всё равно нужно записать.
         if (writed < sz)
         {
-            buf[writed++]   = (char) match_rem;
+            buf[writed++]   = static_cast<char>(match_rem);
             set_state(state::FIND_MATCH);
             match_rem         = 0;
         }
@@ -319,23 +331,19 @@ namespace tc
         return writed;
     }
 
-    bool lz4_compressor::finished() const {
-        return rp >= input_size;
-    }
-
     std::size_t lz4_compressor::compress(char out[], std::size_t outlen) {
 
         std::size_t writed  = 0;
         std::size_t rem     = outlen;
 
-        while ((rem > 0) && (state != state::FIHISHED))
+        while ((rem > 0) && (state != state::FINISHED))
         {            
             std::size_t current_writed = 0;
             switch (state) {
                 case state::FIND_MATCH:
-                    if (finished())
+                    if (rp >= input_size)
                     {
-                        set_state(state::FIHISHED);
+                        set_state(state::FINISHED);
                         finish();
                     }
                     else
@@ -362,7 +370,7 @@ namespace tc
                     current_writed = write_match_len_extra(out, rem);
                     break;
                 default:
-                    set_state(state::FIHISHED);
+                    set_state(state::FINISHED);
                     break;
             }
             //Увеличиваем коливество всех записей

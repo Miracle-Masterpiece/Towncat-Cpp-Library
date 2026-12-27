@@ -595,7 +595,7 @@ namespace tc
 {
 namespace internal
 {
-    static const std::size_t CHAR_BUF = 32;
+    static const std::size_t CHAR_BUF = 48;
     template<typename E>
     tstring<char> to_string0(const E& e, const char* ext, tca::allocator* allocator) {
         tstring<char> str(allocator);
@@ -603,7 +603,7 @@ namespace internal
         int len = std::snprintf(buf, CHAR_BUF, ext, e);
         if (len > 0)
             str.append(buf, static_cast<std::size_t>(len));
-        return tstring<char>( std::move(str) );
+        return str;
     }
 
     template<typename E>
@@ -613,7 +613,7 @@ namespace internal
         int len = std::swprintf(buf, CHAR_BUF, ext, e);
         if (len > 0)
             str.append(buf, static_cast<std::size_t>(len));
-        return tstring<wchar_t>( std::move(str) );
+        return str;
     }
 
     // explicit instancing to_string

@@ -204,7 +204,9 @@ namespace math
      */
     template<typename T>
     inline T sqrt(T val) {
-        return (T) ::sqrt((double) val);
+        return static_cast<T>(
+            ::sqrt( static_cast<double>(val) )
+        );
     }
 
     /**
@@ -277,7 +279,7 @@ namespace math
      * 
      */
     template<typename T>
-    constexpr T quintic(const T& x) {
+    constexpr T quintic(T x) {
         return x * x * x * (x * (x * T(6) - T(15)) + T(10));
     }
 
@@ -457,7 +459,7 @@ namespace math
      * 
      */
     template<>
-    float floor_div<float>(const float& x, const float& y) {
+    inline float floor_div<float>(const float& x, const float& y) {
         return ::floorf(x / y);
     }
     
@@ -465,7 +467,7 @@ namespace math
      * 
      */
     template<>
-    double floor_div<double>(const double& x, const double& y) {
+    inline double floor_div<double>(const double& x, const double& y) {
         return ::floor(x / y);
     }
     
@@ -473,7 +475,7 @@ namespace math
      * 
      */
     template<>
-    long double floor_div<long double>(const long double& x, const long double& y) {
+    inline long double floor_div<long double>(const long double& x, const long double& y) {
         return ::floorl(x / y);
     }
 

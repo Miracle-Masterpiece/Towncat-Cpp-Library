@@ -64,7 +64,7 @@ namespace tca
                 static_cast<void*>(buckets + i * bucket_size)
             );
             
-            assert((((std::uintptr_t) bucket) % align) == 0);
+            TC_ALIGN_ASSERT(bucket, align);
             
             bucket->next = free_list;
             free_list    = bucket;
@@ -82,8 +82,8 @@ namespace tca
                 internal::bucket* node = free_list;
                 free_list = free_list->next;
                 
-                assert((((std::uintptr_t) node) % align) == 0);
-                
+                TC_ALIGN_ASSERT(node, align);
+
                 return static_cast<void*>(node);
             }
     

@@ -13,11 +13,10 @@ OUTPUT = ${${OS}_EXE}
 # Compiler settings
 COMPILER = clang++
 LINKER   = clang++
-STANDARD = -std=c++11 -O0
+STANDARD = -std=c++11 -O2
 DEFINE   =
 INCLUDE  = -I"include"
-#WARNING = -Wall -pedantic -Wextra -Wsign-promo -Wfloat-equal -Wconversion -Wno-unused-parameter -Wno-unused-value -Wnon-virtual-dtor -Wno-unused-function
-WARNING =
+WARNING = -Wall -pedantic -Wextra -Wsign-promo -Wfloat-equal -Wconversion -Wno-unused-parameter -Wno-unused-value -Wnon-virtual-dtor -Wno-unused-function -Wconversion -Wsign-conversion -Wno-implicit-int-float-conversion -Wno-unused-parameter -Wold-style-cast
 
 WINDOWS_LDD_LIB = -lws2_32
 LINUX_LDD_LIB   = 
