@@ -5,8 +5,8 @@
 #include <tc/internal/cpp/lang/traits/primitive_traits.hpp>
 #include <tc/internal/cpp/lang/traits/cv_traits.hpp>
 #include <tc/internal/cpp/lang/utils/pair.hpp>
+#include <tc/internal/cpp/lang/concurrency/atomic.hpp>
 #include <cstddef>
-#include <atomic>
 
 namespace tc
 {
@@ -17,9 +17,9 @@ typedef typename int_of<32>::utype tcounter;
 
 class control_block
 {
-    tca::allocator*         m_allocator;
-    std::atomic<tcounter>   m_strong;
-    std::atomic<tcounter>   m_weak;
+    tca::allocator* m_allocator;
+    tc::atomic<tcounter> m_strong;
+    tc::atomic<tcounter> m_weak;
 public:
     /**
      * After contructing:
@@ -31,7 +31,7 @@ public:
     /**
      * Call contained object destructor
      */
-    virtual void destroy_object()   = 0;
+    virtual void destroy_object() = 0;
     
     /**
      * Destroy control block
@@ -61,25 +61,24 @@ public:
                         G E T T E R S
     ###########################################################*/
 
-    std::size_t get_strong() const {return m_strong;}
-    std::size_t get_weak() const  {return m_weak;}
+    std::size_t get_strong() const {return static_cast<std::size_t>(m_strong.get());}
+    std::size_t get_weak() const  {return  static_cast<std::size_t>(m_weak.get());}
     
     /*###########################################################
                         L O C K
     ###########################################################*/
 
     bool try_inc_strong() {
-        tcounter val = m_strong.load();
         while (true)
         {
+            tcounter val = m_strong.get();
             if (val == 0)
             {
                 return false;
             }
-            
-            tcounter expected = val + 1;
-            
-            if (m_strong.compare_exchange_weak(val, expected))
+
+            tcounter witness = m_strong.compare_and_exchange(val, val + 1);
+            if (witness == val)
             {
                 return true;
             }

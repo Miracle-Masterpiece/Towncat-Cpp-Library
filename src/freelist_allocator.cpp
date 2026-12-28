@@ -215,8 +215,12 @@ namespace tca
     }
     
     void fla:: unlink(internal::memblock* h) {
+    #ifndef NDEBUG
         internal::memblock* unlinked = tree.remove_entry(h);
         assert(h == unlinked);
+    #else
+        tree.remove_entry(h);
+    #endif
     }
 
     void fla:: allocate_page() {
@@ -483,7 +487,10 @@ namespace tca
         
         while (page)
         {
+            #ifndef NDEBUG
             std::size_t total_size = 0;
+            #endif
+            
             using internal::memblock;
             using internal::memblock_is_use;
             std::printf("############### PAGE %zu ###############\n", cnt_pages++);
@@ -494,14 +501,20 @@ namespace tca
             {
                 const memblock* block = reinterpret_cast<memblock*>(start + i);
                 std::size_t block_size = internal::memblock_get_size(block);
+                
+                #ifndef NDEBUG
                 total_size += block_size;
+                #endif
+
                 // assert(block_size >= HDR_SIZE);
                 printf("[t: %zu, u: %zu, f: %s]\n", block_size, block_size - HDR_SIZE, memblock_is_use(block) ? "false" : "true");
                 i += internal::memblock_get_size(block);
             }
 
+            #ifndef NDEBUG
             assert(total_size == page->user_size);
-            
+            #endif
+
             page = page->next;
         }
 

@@ -136,13 +136,13 @@ namespace tca
     void arena_free_list_allocator::unlink(memblock* block) {
         assert(block != nullptr);
         block->m_free = false;
-        #ifndef NDEBUG
+    #ifndef NDEBUG
         memblock* removed = m_tree.remove_entry(block);
         // verify that the pointer returned is the same one we deleted; otherwise, something went wrong.
         assert(removed == block);
-        #else
-        m_tree.remove_entry(block)
-        #endif
+    #else
+        m_tree.remove_entry(block);
+    #endif
     }
 
     arena_free_list_allocator::~arena_free_list_allocator() {
@@ -198,14 +198,21 @@ namespace tca
         typedef memblock mb;
         for (std::size_t off = 0; off < m_free_size; ) {
             mb* block = reinterpret_cast<mb*>(reinterpret_cast<uchar*>(m_start) + off);
-            if (block->m_free) {                
+            if (block->m_free)
+            {
                 const std::size_t offset_to_next_block = off + m_header_size + block->m_size;
-                if (offset_to_next_block < m_free_size) {
+                if (offset_to_next_block < m_free_size)
+                {
                     mb* next = reinterpret_cast<mb*>(reinterpret_cast<uchar*>(m_start) + offset_to_next_block);
-                    if (next->m_free) {
+                    if (next->m_free)
+                    {
+                    #ifndef NDEBUG
                         memblock* deleted = m_tree.remove_entry(next);
                         assert(deleted != nullptr);
                         assert(deleted == next);
+                    #else
+                        m_tree.remove_entry(next);
+                    #endif
                         block->m_size += m_header_size + next->m_size;
                         continue;
                     }

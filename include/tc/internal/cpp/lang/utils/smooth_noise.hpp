@@ -396,7 +396,7 @@ private:
 
     template<typename T>
     T smooth_noise<T>::get2(const T& x, const T& y, int octaves) const {
-        return get(x, y, octaves, T(2), T(0.5));
+        return get2(x, y, octaves, T(2), T(0.5));
     }
 
     template<typename T>

@@ -222,13 +222,13 @@ namespace tca
     void arena_free_list_allocator::unlink(memblock* block) {
         assert(block != nullptr);
         block->m_free = false;
-        #ifndef NDEBUG
+    #ifndef NDEBUG
         memblock* removed = m_tree.remove_entry(block);
         // verify that the pointer returned is the same one we deleted; otherwise, something went wrong.
         assert(removed == block);
-        #else
-        m_tree.remove_entry(block)
-        #endif
+    #else
+        m_tree.remove_entry(block);
+    #endif
     }
 
     arena_free_list_allocator::~arena_free_list_allocator() {
@@ -284,14 +284,21 @@ namespace tca
         typedef memblock mb;
         for (std::size_t off = 0; off < m_free_size; ) {
             mb* block = reinterpret_cast<mb*>(reinterpret_cast<uchar*>(m_start) + off);
-            if (block->m_free) {                
+            if (block->m_free)
+            {
                 const std::size_t offset_to_next_block = off + m_header_size + block->m_size;
-                if (offset_to_next_block < m_free_size) {
+                if (offset_to_next_block < m_free_size)
+                {
                     mb* next = reinterpret_cast<mb*>(reinterpret_cast<uchar*>(m_start) + offset_to_next_block);
-                    if (next->m_free) {
+                    if (next->m_free)
+                    {
+                    #ifndef NDEBUG
                         memblock* deleted = m_tree.remove_entry(next);
                         assert(deleted != nullptr);
                         assert(deleted == next);
+                    #else
+                        m_tree.remove_entry(next);
+                    #endif
                         block->m_size += m_header_size + next->m_size;
                         continue;
                     }
@@ -4336,8 +4343,12 @@ namespace tca
     }
     
     void fla:: unlink(internal::memblock* h) {
+    #ifndef NDEBUG
         internal::memblock* unlinked = tree.remove_entry(h);
         assert(h == unlinked);
+    #else
+        tree.remove_entry(h);
+    #endif
     }
 
     void fla:: allocate_page() {
@@ -4604,7 +4615,10 @@ namespace tca
         
         while (page)
         {
+            #ifndef NDEBUG
             std::size_t total_size = 0;
+            #endif
+            
             using internal::memblock;
             using internal::memblock_is_use;
             std::printf("############### PAGE %zu ###############\n", cnt_pages++);
@@ -4615,14 +4629,20 @@ namespace tca
             {
                 const memblock* block = reinterpret_cast<memblock*>(start + i);
                 std::size_t block_size = internal::memblock_get_size(block);
+                
+                #ifndef NDEBUG
                 total_size += block_size;
+                #endif
+
                 // assert(block_size >= HDR_SIZE);
                 printf("[t: %zu, u: %zu, f: %s]\n", block_size, block_size - HDR_SIZE, memblock_is_use(block) ? "false" : "true");
                 i += internal::memblock_get_size(block);
             }
 
+            #ifndef NDEBUG
             assert(total_size == page->user_size);
-            
+            #endif
+
             page = page->next;
         }
 
