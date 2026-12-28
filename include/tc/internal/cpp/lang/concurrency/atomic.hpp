@@ -35,9 +35,7 @@ public:
     }
     
     /**
-     * Constructs an atomic object with a value-initialized stored value.
-     *
-     * For arithmetic types this initializes the stored value to zero.
+     * 
      */
     atomic(T x) :
         m_val(x)
