@@ -1,15 +1,14 @@
 #ifndef CD327E81_ED24_4017_ACE4_D0D695356532
 #define CD327E81_ED24_4017_ACE4_D0D695356532
 
+#include <tc/internal/cpp/lang/traits/sfinae.hpp>
+#include <tc/internal/cpp/lang/traits/pointer_traits.hpp>
+#include <cstddef>
+
 #if defined(__clang__) || defined(__GNUC__)
 # define TC_ATOMIC_LOAD(var)                __atomic_load_n(var, __ATOMIC_SEQ_CST)
 # define TC_ATOMIC_STORE(var, new_val)      __atomic_store_n(var, new_val, __ATOMIC_SEQ_CST)
-# define TC_ATOMIC_EXCHANGE(var, new_val)   __atomic_exchange_n(var, new_val, __ATOMIC_SEQ_CST)
-#define TC_ATOMIC_INCREMENT_AND_GET(var)    __atomic_add_fetch(var, 1, __ATOMIC_SEQ_CST)
-#define TC_ATOMIC_DECREMENT_AND_GET(var)    __atomic_sub_fetch(var, 1, __ATOMIC_SEQ_CST)
-#define TC_ATOMIC_GET_AND_ADD(var, delta)   __atomic_fetch_add(var, delta, __ATOMIC_SEQ_CST)
-# define TC_ATOMIC_COMPARE_AND_SET(var, expected, new_val)      __atomic_compare_exchange_n(var, expected, new_val, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)
-# define TC_ATOMIC_WEAK_COMPARE_AND_SET(var, expected, new_val) __atomic_compare_exchange_n(var, expected, new_val, true, __ATOMIC_RELAXED, __ATOMIC_RELAXED)
+# define TC_ATOMIC_WEAK_COMPARE_AND_SET(var, expected, new_val) __atomic_compare_exchange_n(var, expected, new_val, true, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)
 # elif defined(_MSC_VER)
 # error compiler not support
 #else
@@ -22,55 +21,134 @@ namespace tc
 
 template<typename T>
 class atomic {
-    volatile T m_val;
+    T m_val;
+
+    /**
+     * Type used for arithmetic deltas.
+     *
+     * For pointer 'T' this is 'std::ptrdiff_t', so deltas are expressed in
+     * elements rather than bytes. For non-pointer 'T' this is 'T' itself.
+     */
+    typedef typename select_if<is_pointer<T>::value, std::ptrdiff_t, T>::type delta_type;
 public:
     /**
      * Constructs an atomic object with a value-initialized stored value.
      *
-     * For arithmetic types this initializes the stored value to zero.
+     * For arithmetic types this initializes the stored value to zero; for
+     * pointer types it initializes it to nullptr.
      */
     atomic() :
         m_val {}
     {
     }
-    
+
     /**
-     * 
+     * Constructs an atomic object with the stored value set to 'x'.
+     *
+     * @param x
+     *      Initial value.
      */
     atomic(T x) :
         m_val(x)
     {
     }
-    
+
     /**
      * Atomically loads the current value.
+     *
+     * Uses sequential consistency.
      *
      * @return
      *      The current stored value.
      */
     T get() const;
-    
+
     /**
-     * Atomically stores value.
+     * Atomically stores 'v'.
+     *
+     * Uses sequential consistency.
      *
      * @param v
      *      Value to store.
      */
     void set(T v);
-    
+
     /**
-     * Atomically replaces the stored value with 'v'.
+     * Atomically compares the stored value with 'expected' and,
+     * if equal, replaces it with 'update'.
      *
-     * @param v
-     *      Value to store.
+     * Sequentially consistent as a whole. The operation retries on spurious
+     * CAS failures and stops on a genuine mismatch.
+     *
+     * @param expected
+     *      Value to compare against.
+     * 
+     * @param update
+     *      Value to store if the comparison succeeds.
+     * 
+     * @return 
+     *      true if the stored value was replaced,
+     *      false if the comparison failed because
+     *      the stored value differed from 'expected'.
+     */
+    bool compare_and_set(T expected, T update);
+
+    /**
+     * Atomically compares the stored value with 'expected' and,
+     * if equal, replaces it with 'update', returning the observed value.
+     *
+     * Sequentially consistent as a whole. The operation retries on spurious
+     * CAS failures and stops on a genuine mismatch.
+     *
+     * @param expected
+     *      Value to compare against.
+     * @param update
+     *      Value to store if the comparison succeeds.
+     * 
+     * @return The value that was actually present in memory at the moment of
+     *         the operation:
+     *         - on success: the previous stored value (equal to 'expected');
+     *         - on failure: the current stored value that prevented the exchange.
+     */
+    T compare_and_exchange(T expected, T update);
+
+    /**
+     * Weakly compares the stored value with 'expected' and, if equal,
+     * replaces it with 'update'.
+     *
+     * Sequentially consistent, but may fail spuriously.
+     * 
+     * @param expected
+     *      Value to compare against.
+     * 
+     * @param update
+     *      Value to store if the comparison succeeds.
      * 
      * @return
-     *      The previous stored value.
+     *      true if the stored value was replaced,
+     *      false otherwise (including spurious failure).
      */
-    T get_and_set(T v);
-    
+    bool weak_compare_and_set(T expected, T update);
+
     /**
-     * Atomically adds 'delta' to the stored value.
+     * Atomically adds 'delta' to the stored value and returns the new value.
+     *
+     * Sequentially consistent. For pointer T, 'delta' is expressed in
+     * elements (as 'std::ptrdiff_t'), not bytes.
+     *
+     * @param delta
+     *      Value to add.
+     * 
+     * @return
+     *      The stored value after the addition.
+     */
+    T add_and_get(delta_type delta);
+
+    /**
+     * Atomically adds 'delta' to the stored value and returns the previous value.
+     *
+     * Sequentially consistent. For pointer T, 'delta' is expressed in
+     * elements (as std::ptrdiff_t), not bytes.
      *
      * @param delta
      *      Value to add.
@@ -78,79 +156,47 @@ public:
      * @return
      *      The stored value before the addition.
      */
-    T get_and_add(T delta);
+    T get_and_add(delta_type delta);
 
     /**
-     * Atomically compares the stored value with 'expected' and, if
-     * equal, replaces it with 'update'.
+     * Atomically increments the stored value and returns the new value.
      *
-     * Uses sequential consistency.
-     *
-     * @param expected
-     *      Value to compare against.
-     * 
-     * @param update
-     *      Value to store if the comparison succeeds.
-     * 
-     * @return
-     *      true if the stored value was replaced, false otherwise.
-     */
-    bool compare_and_set(T expected, T update);
-    
-    /**
-     * Atomically compares the stored value with 'expected' and,
-     * if equal, replaces it with 'update'.
-     *
-     * Uses sequential consistency for both the comparison and the exchange.
-     *
-     * @param expected
-     *      Value to compare against.
-     * 
-     * @param update
-     *      Value to store if the comparison succeeds.
-     * 
-     * @return
-     *      The value that was actually present in memory at the moment of
-     *         the operation:
-     *         on success: the previous stored value (which equals expected);
-     *         on failure: the current stored value that prevented the exchange.
-     *
-     * @see compare_and_set
-     */
-    T compare_and_exchange(T expected, T update);
-
-    /**
-     * Weakly compares the stored value with 'expected' and, if
-     * equal, replaces it with 'update'.
-     *
-     * Uses relaxed memory ordering and may fail spuriously.
-     *
-     * @param expected
-     *      Value to compare against.
-     * 
-     * @param update
-     *      Value to store if the comparison succeeds.
-     * 
-     * @return
-     *      true if the stored value was replaced, false otherwise.
-     */
-    bool weak_compare_and_set(T expected, T update);
-    
-    /**
-     * Atomically decrements the stored value.
-     *
-     * @return
-     *      The stored value after decrementing.
-     */
-    T decrement_and_get();
-    
-    /**
-     * Atomically increments the stored value.
+     * Sequentially consistent.
      *
      * @return
      *      The stored value after incrementing.
      */
     T increment_and_get();
+
+    /**
+     * Atomically decrements the stored value and returns the new value.
+     *
+     * Sequentially consistent.
+     *
+     * @return
+     *      The stored value after decrementing.
+     */
+    T decrement_and_get();
+
+    /**
+     * Atomically transforms the stored value using 'update_func' and
+     * returns the new value.
+     *
+     * Implemented as a CAS loop: load the current value, compute
+     * 'update_func(v)', and attempt a weak CAS. On failure the loop retries
+     * with the freshly loaded value. Sequentially consistent as a unit.
+     *
+     * @param update_func
+     *      Pure function T(T) mapping the current value to
+     *      the desired new value. May be called multiple times
+     *      under contention, once per CAS retry, so it must be
+     *      free of side effects.
+     * 
+     * @return
+     *      The stored value after the successful update
+     *      (the value written by the successful CAS).
+     */
+    T update_and_get(T (*update_func) (T));
 
     /**
      * Prefix increment operator.
@@ -160,10 +206,8 @@ public:
      * @return
      *      The stored value after incrementing.
      */
-    T operator++ () {
-        return increment_and_get();
-    }
-    
+    T operator++();
+
     /**
      * Postfix increment operator.
      *
@@ -173,10 +217,8 @@ public:
      * @return
      *      The stored value before incrementing.
      */
-    T operator++ (int) {
-        return increment_and_get() - 1;
-    }
-    
+    T operator++(int);
+
     /**
      * Prefix decrement operator.
      *
@@ -185,10 +227,8 @@ public:
      * @return
      *      The stored value after decrementing.
      */
-    T operator-- () {
-        return decrement_and_get();
-    }
-    
+    T operator--();
+
     /**
      * Postfix decrement operator.
      *
@@ -198,27 +238,9 @@ public:
      * @return
      *      The stored value before decrementing.
      */
-    T operator-- (int) {
-        return decrement_and_get() + 1;
-    }
-
-     /**
-     * Assigns 'new_val' to the stored value.
-     *
-     * Atomically stores 'new_val' and returns the assigned value, mirroring the
-     * result of the built-in assignment expression.
-     *
-     * @param new_val
-     *      Value to store.
-     * 
-     * @return
-     *      The assigned value, 'new_val'.
-     */
-    T operator= (T new_val) {
-        set(new_val);
-        return new_val;
-    }
+    T operator--(int);
 private:
+    bool weak_compare_and_exhange_internal(T& expected, T update);
     atomic(const atomic<T>&) = delete;
     atomic<T>& operator= (const atomic<T>&) = delete;
 };
@@ -234,39 +256,100 @@ private:
     }
 
     template<typename T>
-    T atomic<T>::get_and_set(T v) {
-        return TC_ATOMIC_EXCHANGE(&m_val, v);
+    bool atomic<T>::weak_compare_and_exhange_internal(T& expected, T update) {
+        return TC_ATOMIC_WEAK_COMPARE_AND_SET(&m_val, &expected, update);
+    }
+    
+    template<typename T>
+    bool atomic<T>::weak_compare_and_set(T expected, T update) {
+        return weak_compare_and_exhange_internal(expected, update);
     }
 
     template<typename T>
-    T atomic<T>::get_and_add(T delta) {
-        return TC_ATOMIC_GET_AND_ADD(&m_val, delta);
-    }
-    
-    template<typename T>
-    bool atomic<T>::compare_and_set(T expected, T update) {
-        return TC_ATOMIC_COMPARE_AND_SET(&m_val, &expected, update);
-    }
-    
-    template<typename T>
     T atomic<T>::compare_and_exchange(T expected, T update) {
-        TC_ATOMIC_COMPARE_AND_SET(&m_val, &expected, update);
+        T orig = expected;
+        while (!weak_compare_and_exhange_internal(expected, update))
+        {
+            if (orig != expected)
+            {
+                break;
+            }
+        }
         return expected;
     }
 
     template<typename T>
-    bool atomic<T>::weak_compare_and_set(T expected, T update) {
-        return TC_ATOMIC_WEAK_COMPARE_AND_SET(&m_val, &expected, update);
+    bool atomic<T>::compare_and_set(T expected, T update) {
+        T orig = expected;
+        while (!weak_compare_and_exhange_internal(expected, update))
+        {
+            if (orig != expected)
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     template<typename T>
-    T atomic<T>::decrement_and_get() {
-        return TC_ATOMIC_DECREMENT_AND_GET(&m_val);
+    T atomic<T>::update_and_get(T (*update_func) (T)) {
+        T v;
+        T new_v;
+        do {
+            v = get();
+            new_v = update_func(v);
+        } while (
+            !weak_compare_and_exhange_internal(v, new_v)
+        );
+        return new_v;
+    }
+
+    template<typename T>
+    T atomic<T>::get_and_add(delta_type delta) {
+        T v;
+        do {
+            v = get();
+        } while (
+            !weak_compare_and_exhange_internal(
+                v, v + delta
+            )
+        );
+        return v;
+    }
+
+    template<typename T>
+    T atomic<T>::add_and_get(delta_type delta) {
+        return get_and_add(delta) + delta;
     }
     
     template<typename T>
     T atomic<T>::increment_and_get() {
-        return TC_ATOMIC_INCREMENT_AND_GET(&m_val);
+        return add_and_get(static_cast<delta_type>( 1));
+    }
+    
+    template<typename T>
+    T atomic<T>::decrement_and_get() {
+        return add_and_get(static_cast<delta_type>(-1));
+    }
+
+    template<typename T>
+    T atomic<T>::operator++() {
+        return add_and_get(static_cast<delta_type>(1));
+    }
+    
+    template<typename T>
+    T atomic<T>::operator++(int) {
+        return get_and_add(static_cast<delta_type>(1));
+    }
+    
+    template<typename T>
+    T atomic<T>::operator--() {
+        return add_and_get(static_cast<delta_type>(-1));
+    }
+    
+    template<typename T>
+    T atomic<T>::operator--(int) {
+        return get_and_add(static_cast<delta_type>(-1));
     }
 
 } //namespace tc

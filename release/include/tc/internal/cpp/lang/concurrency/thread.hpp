@@ -2,6 +2,7 @@
 #define CPP_LANG_CONCURRENCY_THREAD_H
 
 #include <tc/internal/cpp/lang/exceptions.hpp>
+#include <tc/internal/cpp/lang/concurrency/atomic.hpp>
 #include <thread>
 #include <mutex>
 
@@ -9,59 +10,30 @@
 #define JSTD_THREAD_NAME_BUFFER 64
 #endif
 
-namespace tc {
+namespace tc
+{
 
 struct runnable;
 
-class thread {
-public:
-    struct state {
-        /**
-         * 
-         */
-        unsigned int m_state;
-        
-        /**
-         * 
-         */
-        static const state NEW;
-        
-        /**
-         * 
-         */
-        static const state RUNNABLE;
-        
-        /**
-         * 
-         */
-        static const state TERMINATED;
-        
-        /**
-         * 
-         */
-        bool operator==(const state& state) const;
-        
-        /**
-         * 
-         */
-        bool operator!=(const state& state) const;
-        
-        /**
-         * 
-         */
-        std::size_t hashcode() const;
-        
-        /**
-         * 
-         */
-        bool equals(const state& other) const;
-        
-        /**
-         * 
-         */
-        const char* to_string() const;
-    };    
-private:
+namespace thread_state
+{
+    enum ethread_state
+    {
+        created,
+        runnable,
+        terminated
+    };
+
+    const char* to_string(ethread_state state);
+
+} //namespace thread_state
+
+class thread { 
+    /**
+     * Увеличивается каждый раз, когда вызывается любой конструктор этого класса.
+     */
+    static atomic<unsigned long long> s_total_threads;
+
     /**
      * Объект стандартной реализации потока.
      */
@@ -86,17 +58,7 @@ private:
     /**
      * Текущее состояние потока.
      */
-    thread::state m_state;
-
-    /**
-     * Статическая переменная, увеличивающаяся каждый раз, когда вызывается любой конструктор этого класса.
-     */
-    static unsigned long long total_threads;
-
-    /**
-     * Глобальный мьютекс для операций между потоков. 
-     */
-    static std::mutex global_lock;
+    thread_state::ethread_state m_state;
 
     /**
      * Функция для выполнения в новом потоке.
@@ -206,6 +168,11 @@ public:
     void join();
 
     /**
+     * 
+    */
+    unsigned long long get_id() const;
+
+    /**
      * Проверяет, std::thread идентифицирует ли объект активный поток выполнения. 
      * Таким образом, если у объекта не был вызван метод start(), то поток не может быть присоединён.
      * 
@@ -217,7 +184,7 @@ public:
     /**
      * Возвращает текущее состояние потока.
      */
-    state get_state() const;
+    thread_state::ethread_state get_state() const;
 };
 
 

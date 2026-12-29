@@ -5,6 +5,8 @@ bin/WINDOWS/src/thread.o: src/thread.cpp \
   include/tc/internal/cpp/lang/utils/cond_compile.hpp \
   include/tc/internal/cpp/lang/traits/primitive_traits.hpp \
   include/tc/internal/cpp/lang/traits/sfinae.hpp \
+  include/tc/internal/cpp/lang/concurrency/atomic.hpp \
+  include/tc/internal/cpp/lang/traits/pointer_traits.hpp \
   include/tc/internal/cpp/lang/concurrency/mutex.hpp \
   include/tc/internal/cpp/lang/concurrency/runnable.hpp \
   include/tc/internal/cpp/lang/utils/arrays.hpp \
