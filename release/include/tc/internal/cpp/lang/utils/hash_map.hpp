@@ -846,7 +846,7 @@ public:
             hash_map<TKEY, TVALUE, THASHER, TEQUALER> tmp(get_allocator());
             for (pair<TKEY, TVALUE>& p : map)
             {
-                tmp.put(std::move(p.first), std::move(p.second));
+                tmp.put(std::move(p.first()), std::move(p.second()));
             }
             *this = std::move(tmp);
         }
