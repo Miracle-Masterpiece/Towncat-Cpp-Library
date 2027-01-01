@@ -203,18 +203,6 @@ public:
      */
     bool is_empty() const;
 
-    /**
-     * Создаёт полную копию множества.
-     *
-     * @param allocator (необязательно) 
-     *      Аллокатор, который будет использоваться для нового множества.
-     *      Если аллокатор не указан, будет использоваться текущий.
-     * 
-     * @return 
-     *      Новый экземпляр множества, содержащий те же элементы.
-     */
-    hash_set<K, KEY_HASH, KEY_EQUAL> clone(tca::allocator* allocator = nullptr) const;
-
 private:
 
     template<typename T, typename IT_IMPL>
@@ -376,14 +364,5 @@ public:
     bool hash_set<K, KEY_HASH, KEY_EQUAL>::contains_all(const hash_set<K, KEY_HASH, KEY_EQUAL>& set) const {
         return m_storage.contains_all(set.m_storage);
     }
-
-    template<typename K, typename KEY_HASH, typename KEY_EQUAL>
-    hash_set<K, KEY_HASH, KEY_EQUAL> hash_set<K, KEY_HASH, KEY_EQUAL>::clone(tca::allocator* allocator) const {
-        hash_map<K, char, KEY_HASH, KEY_EQUAL> storage = m_storage.clone(allocator);
-        hash_set<K, KEY_HASH, KEY_EQUAL> result;
-        result.m_storage = std::move(storage);
-        return hash_set<K, KEY_HASH, KEY_EQUAL>(std::move(result));
-    }
-
 }
 #endif//JSTD_CPP_LANG_UTILS_HASH_SET_H

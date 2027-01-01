@@ -138,6 +138,7 @@ public:
  */
 template<typename TKEY, typename TVALUE, typename THASHER = hash_for<TKEY>, typename TEQUALER = equal_to<TKEY>>
 class linked_hash_map {
+public:
     using entry = map::internal::linked_entry<TKEY, TVALUE>;
 private:
     /**

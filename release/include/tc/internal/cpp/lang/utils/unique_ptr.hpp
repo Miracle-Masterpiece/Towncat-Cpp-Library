@@ -43,7 +43,7 @@ struct alloc_deleter {
 
     void operator()(T* p) const {
         p->~T();
-        tca::get_default_allocator()->deallocate(static_cast<void*>(p));
+        m_alloc->deallocate(static_cast<void*>(p));
     }
 };
 

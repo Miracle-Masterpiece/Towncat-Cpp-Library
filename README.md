@@ -1,6 +1,6 @@
 <div align="center">
 
-# tc
+# Towncat Library
 
 ### Amalgamated C++ Runtime Library
 
@@ -17,11 +17,9 @@
 
 ## About
 
-`tc` is an **amalgamated C++ runtime library** shipped as a single implementation file: custom runtime primitives, allocators, exceptions, I/O, networking, image utilities, and audio parsing.
+`Towncat Library` is an **amalgamated C++ runtime library** shipped as a single implementation file: custom runtime primitives, allocators, exceptions, I/O, networking, image utilities, and audio parsing.
 
 It started from wanting to write C++ without heavy STL dependencies—with full control over memory, predictable errors, and honest cross-platform behavior.
-
-> Actively developed and used in real projects; this is a working library, not a prototype.
 
 ## Philosophy
 
@@ -104,6 +102,18 @@ Global entry points: `get_default_allocator()`, `set_default_allocator()`, `get_
 - Exception hierarchy (`throwable -> error/exception -> runtime_exception -> ...`), `throw_except<T>`, `make_except<T>`.
 - `error_code`, `error_condition`, `error_category`, `generic_category()`, `system_category()` (`win32_to_posix_error`).
 - `calltrace` (under `JSTD_ENABLE_CALLTRACE`), `system` (`current_time_millis`, `nano_time`, `error_string`, `tsprintf`), `logger`.
+
+### Containers
+
+| Container | Purpose |
+| --- | --- |
+| `array_list` | Array-based list |
+| `linked_list` | Doubly linked list. Each node stores a pointer to the next and the previous element. |
+| `hash_map` | Key-value hash table with average O(1) lookup, insertion, and erasure |
+| `linked_hash_map` | Hash map that preserves insertion (or access) order using an intrusive/linked list |
+| `hash_set` | Hash-based set of unique keys with average O(1) membership queries |
+| `optional` | Nullable value wrapper that may or may not contain an initialized object without heap allocation |
+| `pair` | Lightweight fixed-size tuple holding two heterogeneous values (`first()` and `second()`) |
 
 ## Architecture
 
